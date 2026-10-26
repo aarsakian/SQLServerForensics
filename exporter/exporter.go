@@ -322,7 +322,7 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 				log.Fatal(err)
 			}
 
-			writeTOC(tocTmpl, indexFile, table, exportedRowCount(table, tableRows), includePaginated, exp.Schema, exp.Index)
+			writeTOC(tocTmpl, indexFile, table, expPath, exportedRowCount(table, tableRows), includePaginated, exp.Schema, exp.Index)
 		}
 
 	}

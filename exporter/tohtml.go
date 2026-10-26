@@ -269,9 +269,19 @@ func writeTOCHeader(tocTmpl *template.Template, indexFile *os.File, sourceFilena
 }
 
 func writeTOC(tocTmpl *template.Template, indexFile *os.File, table *db.Table,
-	rowCount int, includePaginated bool, includeSchema bool, includeIndexes bool) {
+	tablePath string, rowCount int, includePaginated bool, includeSchema bool, includeIndexes bool) {
 
 	exportPaths := make([]string, 0, len(table.Indexes)+2)
+	pageIDLinks := make(map[string]string, len(table.PageIDsPerType))
+	for pageType, pageIDs := range table.PageIDsPerType {
+		if len(pageIDs) == 0 {
+			continue
+		}
+
+		filename := fmt.Sprintf("%s_pages.html", pageType)
+		writePageIDs(filepath.Join(tablePath, filename), table.Name, pageType, pageIDs)
+		pageIDLinks[pageType] = filepath.ToSlash(filepath.Join(table.Type, table.Name, filename))
+	}
 
 	exportPaths = append(exportPaths, filepath.ToSlash(filepath.Join(table.Type, table.Name, table.Name+".html")))
 	if includePaginated {
@@ -292,15 +302,43 @@ func writeTOC(tocTmpl *template.Template, indexFile *os.File, table *db.Table,
 		Type           string
 		RowCount       int
 		PageIDsPerType map[string][]uint32
+		PageIDLinks    map[string]string
 		ExportPaths    []string
 	}{
 		Name:           table.Name,
 		Type:           table.Type,
 		RowCount:       rowCount,
 		PageIDsPerType: table.PageIDsPerType,
+		PageIDLinks:    pageIDLinks,
 		ExportPaths:    exportPaths,
 	}
 	if err := tocTmpl.ExecuteTemplate(indexFile, "row", rowData); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func writePageIDs(filename string, tableName string, pageType string, pageIDs []uint32) {
+	tmpl, err := template.ParseFS(tmplFS, "templates/page_ids.tmpl")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	file, err := os.Create(filename)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer file.Close()
+
+	data := struct {
+		TableName string
+		PageType  string
+		PageIDs   []uint32
+	}{
+		TableName: tableName,
+		PageType:  pageType,
+		PageIDs:   pageIDs,
+	}
+	if err := tmpl.ExecuteTemplate(file, "pageIDs", data); err != nil {
 		log.Fatal(err)
 	}
 }

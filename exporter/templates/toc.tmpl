@@ -39,7 +39,14 @@
     <td>{{.Type}}</td>
     <td class="page-numbers">
         {{range $pageType, $pages := .PageIDsPerType}}
-            <strong>{{$pageType}}:</strong> {{range $index, $page := $pages}}{{if $index}}, {{end}}{{$page}}{{end}}<br>
+            {{if $pages}}
+            <strong>{{$pageType}}:</strong>
+            {{if index $.PageIDLinks $pageType}}
+                <a href="{{index $.PageIDLinks $pageType}}" target="_blank">View {{len $pages}} page IDs</a>
+            {{else}}
+                {{range $index, $page := $pages}}{{if $index}}, {{end}}{{$page}}{{end}}
+            {{end}}<br>
+            {{end}}
         {{end}}
     </td>
     <td>
