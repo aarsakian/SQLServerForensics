@@ -1,0 +1,28 @@
+{{define "pageIDs"}}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>{{.PageType}} Page IDs - {{.TableName}}</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        h1 { color: #333; }
+        table { border-collapse: collapse; width: 100%; margin: 20px 0; background-color: white; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #4CAF50; color: white; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        a { color: #4CAF50; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <p><a href="../../index.html">Back to database index</a></p>
+    <h1>{{.PageType}} pages for {{.TableName}}</h1>
+    <table>
+        <thead><tr><th>Page ID</th></tr></thead>
+        <tbody>
+            {{range .PageIDs}}<tr><td>{{.}}</td></tr>{{else}}<tr><td>No page IDs</td></tr>{{end}}
+        </tbody>
+    </table>
+</body>
+</html>
+{{end}}
