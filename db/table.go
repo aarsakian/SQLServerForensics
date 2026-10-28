@@ -893,22 +893,23 @@ func (table *Table) updateColOffsetsUsingOrder() {
 	}
 }
 
-func (table *Table) updateColOffsets(column_id uint32, offset int16, partitionId uint64) error {
-	if column_id < 1 {
-		msg := fmt.Sprintf("Column Id is less than one %d,\n", column_id)
+func (table *Table) updateCol(columnId uint32, IndexId uint32, offset int16, partitionId uint64) error {
+	if columnId < 1 {
+		msg := fmt.Sprintf("Column Id is less than one %d,\n", columnId)
 		mslogger.Mslogger.Warning(msg)
 		return errors.New(msg)
 	} else {
 		for colid := range table.Schema {
-			if uint32(table.Schema[colid].Id) == column_id {
+			if uint32(table.Schema[colid].Id) == columnId {
 				table.Schema[colid].OffsetMap[partitionId] = offset
+				table.Schema[colid].IndexId = uint16(IndexId)
 				msg := fmt.Sprintf("Updated offset %d of col %s of table %s", offset,
 					table.Schema[colid].Name, table.Name)
 				mslogger.Mslogger.Info(msg)
 				return nil
 			}
 		}
-		msg := fmt.Sprintf("did not locate colid %d ", column_id)
+		msg := fmt.Sprintf("did not locate colid %d ", columnId)
 		mslogger.Mslogger.Warning(msg)
 		return errors.New(msg)
 
@@ -1016,20 +1017,20 @@ func (table Table) ProcessRow(datarow data.DataRow,
 	nofCols := len(table.Schema)
 	bitrepresentation := datarow.PrintNullBitmapToBit(nofCols)
 
-	computedCols := 0
-
-	for colnum, col := range table.Schema {
+	for _, col := range table.Schema {
 		//schema is sorted by colorder use colnum instead of col.Order
-		if colnum+1 != int(col.Id) {
-			mslogger.Mslogger.Warning(fmt.Sprintf("Discrepancy possible column deletion %s %d order %d !", col.Name, colnum+1, col.Id))
+
+		if int(col.Id) > len(bitrepresentation) {
+			mslogger.Mslogger.Warning(fmt.Sprintf("Number of columns according to schema exceeds number of columns in datarow from col id %d", col.Id))
+			break
 		}
 		if col.IsComputed {
-			computedCols++
+
 			continue //computed cols are not stored
 		}
 		//check only when number of cols equal to nofCols
-		if colnum < int(datarow.NumberOfCols) && bitrepresentation != "" &&
-			utils.HasFlagSet(bitrepresentation, colnum+1-computedCols) { //col is NULL skip when ASCII 49  (1)
+		if bitrepresentation != "" &&
+			utils.HasFlagSet(bitrepresentation, int(col.Id)) { //col is NULL skip when ASCII 49  (1)
 
 			msg := fmt.Sprintf("Col %s is null, table %s",
 				col.Name, table.Name)
