@@ -476,7 +476,7 @@ func (db Database) ProcessTable(objectid int32, tname string, tType string, tabl
 			sysrscols, sysrscolsLocated = db.columnsPartitions[partition.Rowsetid]
 
 			for _, sysrscol := range sysrscols {
-				err := table.updateColOffsets(sysrscol.Rscolid,
+				err := table.updateCol(sysrscol.Rscolid, sysrscol.Hbcolid,
 					sysrscol.GetLeafOffset(), partition.Rowsetid) //columnd_id ,offset
 				if err != nil {
 					msg := fmt.Sprintf("%s determining column offset rowsetid %d", err.Error(), partition.Rowsetid)
