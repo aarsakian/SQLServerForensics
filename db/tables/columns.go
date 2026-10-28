@@ -42,6 +42,7 @@ type Column struct {
 	Type         string
 	Size         int16
 	Id           uint16
+	IndexId      uint16
 	VarLenOrder  uint16
 	CollationId  uint32
 	Precision    uint8
