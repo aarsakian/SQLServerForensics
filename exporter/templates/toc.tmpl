@@ -9,6 +9,7 @@
         table { border-collapse: collapse; width: 100%; margin: 20px 0; background-color: white; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
         th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
         th { background-color: #4CAF50; color: white; font-weight: bold; }
+        .index-table thead th { position: sticky; top: 0; z-index: 1; }
         tr:nth-child(even) { background-color: #f9f9f9; }
         tr:hover { background-color: #f1f1f1; }
         a { color: #4CAF50; text-decoration: none; }
@@ -20,7 +21,7 @@
 <body>
     <h1>Database {{.DatabaseName}} - Tables Index</h1>
     <p>Src File: {{.Filename}}</p>
-    <table>
+    <table class="index-table">
         <thead>
             <tr>
                 <th>Table Name</th>
@@ -50,6 +51,7 @@
         {{end}}
     </td>
     <td>
+        {{if gt .RowCount 0}}
         <ul>
         
                 {{range $i, $path := .ExportPaths}}
@@ -86,6 +88,7 @@
                 {{end}}
             
         </ul>
+        {{end}}
     </td>
 </tr>
 {{end}}
