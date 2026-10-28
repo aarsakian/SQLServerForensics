@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -66,6 +68,11 @@ func (h *HTMLExporter) InitalizeTemplates() {
 	}
 
 	h.Templates["indexes"], err = template.New("index_records.tmpl").Funcs(funcMap).ParseFS(tmplFS, "templates/index_records.tmpl")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	h.Templates["toc"], err = template.New("toc.tmpl").Funcs(funcMap).ParseFS(tmplFS, "templates/toc.tmpl")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -254,7 +261,7 @@ func (h HTMLExporter) WriteSchema(schema []tables.Column, filename string) {
 	}
 }
 
-func writeTOCHeader(tocTmpl *template.Template, indexFile *os.File, sourceFilename string, databaseName string) {
+func (h *HTMLExporter) writeTOCHeader(indexFile io.Writer, sourceFilename string, databaseName string) {
 	data := struct {
 		Filename     string
 		DatabaseName string
@@ -262,13 +269,58 @@ func writeTOCHeader(tocTmpl *template.Template, indexFile *os.File, sourceFilena
 		Filename:     sourceFilename,
 		DatabaseName: databaseName,
 	}
-	if err := tocTmpl.ExecuteTemplate(indexFile, "header", data); err != nil {
+	if err := h.Templates["toc"].ExecuteTemplate(indexFile, "header", data); err != nil {
 		log.Fatal(err)
 	}
 
 }
 
-func writeTOC(tocTmpl *template.Template, indexFile *os.File, table *db.Table,
+func (h *HTMLExporter) writeTOCGroupStart(indexFile io.Writer, tableType string) {
+	if err := h.Templates["toc"].ExecuteTemplate(indexFile, "groupStart", tableType); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func (h *HTMLExporter) writeTOCGroupEnd(indexFile io.Writer) {
+	if err := h.Templates["toc"].ExecuteTemplate(indexFile, "groupEnd", nil); err != nil {
+		log.Fatal(err)
+	}
+}
+
+type tocTable struct {
+	table            *db.Table
+	tablePath        string
+	rowCount         int
+	includePaginated bool
+	includeSchema    bool
+	includeIndexes   bool
+}
+
+func (h *HTMLExporter) writeTOCGroup(indexFile io.Writer, tableType string, tables []tocTable) {
+	sort.SliceStable(tables, func(i, j int) bool {
+		nameI := strings.ToLower(tables[i].table.Name)
+		nameJ := strings.ToLower(tables[j].table.Name)
+		if nameI == nameJ {
+			return tables[i].table.Name < tables[j].table.Name
+		}
+		return nameI < nameJ
+	})
+
+	h.writeTOCGroupStart(indexFile, tableType)
+	for _, table := range tables {
+		h.writeTOC(indexFile, table.table, table.tablePath, table.rowCount,
+			table.includePaginated, table.includeSchema, table.includeIndexes)
+	}
+	h.writeTOCGroupEnd(indexFile)
+}
+
+func (h *HTMLExporter) writeTOCFooter(indexFile io.Writer) {
+	if err := h.Templates["toc"].ExecuteTemplate(indexFile, "footer", nil); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func (h *HTMLExporter) writeTOC(indexFile io.Writer, table *db.Table,
 	tablePath string, rowCount int, includePaginated bool, includeSchema bool, includeIndexes bool) {
 
 	exportPaths := make([]string, 0, len(table.Indexes)+2)
@@ -312,7 +364,7 @@ func writeTOC(tocTmpl *template.Template, indexFile *os.File, table *db.Table,
 		PageIDLinks:    pageIDLinks,
 		ExportPaths:    exportPaths,
 	}
-	if err := tocTmpl.ExecuteTemplate(indexFile, "row", rowData); err != nil {
+	if err := h.Templates["toc"].ExecuteTemplate(indexFile, "row", rowData); err != nil {
 		log.Fatal(err)
 	}
 }
