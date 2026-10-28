@@ -5,7 +5,6 @@ import (
 	"MSSQLParser/db/tables"
 	"MSSQLParser/utils"
 	"embed"
-	"html/template"
 	"log"
 	"os"
 	"path/filepath"
@@ -197,9 +196,16 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 	databaseFolder = sanitizeDatabaseFolder(databaseFolder)
 	dbName = sanitizeDatabaseName(dbName)
 
-	var tocTmpl *template.Template
 	var writer Writer
 	var indexFile *os.File
+	htmlExporter := HTMLExporter{
+		SourceFilename: sourceFilename,
+		DatabaseName:   databaseName,
+		IncludePageInfo: exp.PageInfo,
+		IncludeLogInfo:  exp.LogInfo,
+	}
+	tocRowsByType := make(map[string][]tocTable)
+	var tocTypeOrder []string
 
 	err := os.RemoveAll(filepath.Join(exp.Path, databaseName, dbName))
 	if err != nil {
@@ -217,11 +223,8 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 			log.Fatal(err)
 		}
 		defer indexFile.Close()
-		tocTmpl, err = template.New("toc.tmpl").Funcs(funcMap).ParseFS(tmplFS, "templates/toc.tmpl")
-		if err != nil {
-			log.Fatal(err)
-		}
-		writeTOCHeader(tocTmpl, indexFile, sourceFilename, dbName)
+		htmlExporter.InitalizeTemplates()
+		htmlExporter.writeTOCHeader(indexFile, sourceFilename, dbName)
 	}
 
 	for table := range tables {
@@ -256,16 +259,8 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 
 		switch exp.Format {
 		case "html":
-			hTMLExporter := HTMLExporter{
-				Path:            expPath,
-				SourceFilename:  sourceFilename,
-				DatabaseName:    databaseName,
-				IncludePageInfo: exp.PageInfo,
-				IncludeLogInfo:  exp.LogInfo,
-			}
-			hTMLExporter.InitalizeTemplates()
-
-			writer = hTMLExporter
+			htmlExporter.Path = expPath
+			writer = &htmlExporter
 		case "csv":
 			csvExporter := CSVExporter{Path: expPath}
 			writer = csvExporter
@@ -322,8 +317,24 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 				log.Fatal(err)
 			}
 
-			writeTOC(tocTmpl, indexFile, table, expPath, exportedRowCount(table, tableRows), includePaginated, exp.Schema, exp.Index)
+			if _, ok := tocRowsByType[table.Type]; !ok {
+				tocTypeOrder = append(tocTypeOrder, table.Type)
+			}
+			tocRowsByType[table.Type] = append(tocRowsByType[table.Type], tocTable{
+				table:            table,
+				tablePath:        expPath,
+				rowCount:         exportedRowCount(table, tableRows),
+				includePaginated: includePaginated,
+				includeSchema:    exp.Schema,
+				includeIndexes:   exp.Index,
+			})
 		}
+	}
 
+	if exp.Format == "html" {
+		for _, tableType := range tocTypeOrder {
+			htmlExporter.writeTOCGroup(indexFile, tableType, tocRowsByType[tableType])
+		}
+		htmlExporter.writeTOCFooter(indexFile)
 	}
 }
