@@ -95,6 +95,11 @@ func (table *Table) sortByOffsetOrder(partitionId uint64) error {
 
 type OrderedRows []tables.Row
 
+type partitionPageKey struct {
+	PartitionID uint64
+	PageID      uint32
+}
+
 func (table Table) doesNotHaveVarLenCols() bool {
 	for _, c := range table.Schema {
 		if !c.IsStatic() {
@@ -129,7 +134,7 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 	pagesPerAllocUnitID page.PagesPerId[uint64]) int {
 
 	correlatedRecords := byObjectID[table.ObjectId]
-	partitionIDToMap := make(map[uint64]*page.Page)
+	partitionIDToMap := make(map[partitionPageKey]*page.Page)
 	recordsByRowID := make(map[utils.RowId][]*correlation.CorrelatedRecord)
 
 	nofCorrelatedRecords := 0
@@ -152,7 +157,8 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 			if err != nil {
 				continue
 			}
-			partitionIDToMap[record.PartitionId+uint64(record.RowId.PageId)] = &pageRecord
+			key := partitionPageKey{PartitionID: record.PartitionId, PageID: record.RowId.PageId}
+			partitionIDToMap[key] = &pageRecord
 		}
 	}
 
@@ -160,7 +166,8 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 
 		for _, record := range recordsByRowID[row.RowId] {
 			// correlateRecord found
-			page, ok := partitionIDToMap[record.PartitionId+uint64(row.RowId.PageId)]
+			key := partitionPageKey{PartitionID: record.PartitionId, PageID: row.RowId.PageId}
+			page, ok := partitionIDToMap[key]
 			//page has already been flashed record exists
 			if !ok {
 				continue
@@ -176,7 +183,8 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 		for _, record := range correlatedRecords {
 			// correlateRecord found
 			if record.RowId != nil {
-				page, ok := partitionIDToMap[record.PartitionId+uint64(pageId)]
+				key := partitionPageKey{PartitionID: record.PartitionId, PageID: pageId}
+				page, ok := partitionIDToMap[key]
 				//page has already been flashed record exists
 				if !ok {
 					continue
