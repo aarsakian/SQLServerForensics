@@ -4,10 +4,13 @@ import (
 	"MSSQLParser/channels"
 	"MSSQLParser/correlation"
 	"MSSQLParser/db"
+
 	"MSSQLParser/exporter"
 	"MSSQLParser/logger"
 	mslogger "MSSQLParser/logger"
+	"MSSQLParser/page"
 	"MSSQLParser/reporter"
+	"MSSQLParser/timeline"
 	"context"
 	"crypto/md5"
 	"encoding/hex"
@@ -29,6 +32,8 @@ type ProcessManager struct {
 	Comparisons        map[string]DatabaseComparison
 	TableConfiguration TableProcessorConfiguration
 	BroadcastService   channels.BroadcastServer
+	CorrelationEngine  correlation.CorrelationEngine
+	Timelines          map[string]*timeline.Timeline
 }
 
 type TableProcessorConfiguration struct {
@@ -50,6 +55,10 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 	exportSchema bool, exportPageInfo bool, rowLogInfo bool,
 	sortByLSN string,
 	walkpageLSN string, walkLSN string, showRowPageInfo bool, showRowLogInfo bool, showPageLDF bool) {
+
+	PM.CorrelationEngine = correlation.CorrelationEngine{}
+
+	PM.Timelines = make(map[string]*timeline.Timeline)
 
 	PM.reporter = reporter.Reporter{
 		ShowDBInfo:          showDBInfo,
@@ -346,22 +355,60 @@ func (PM ProcessManager) ExportTables(selectedTableRows []int) {
 	}
 }
 
-func (PM *ProcessManager) Correlate() {
+func (PM *ProcessManager) BuildTimelines() {
 	for guid, database := range PM.Databases {
 		if database.LogDB == nil {
 			continue
 		}
-		correlationEngine := new(correlation.CorrelationEngine)
-		correlationEngine.CorrelateRecords(database.LogDB.GetRecords(), database.PartitionIdToObjectID)
+		tm := timeline.Timeline{}
+		tablePages := make(map[uint32]int32)
+		rowsByID := make(timeline.TableRows)
+		pagesByID := make(map[uint32]*page.Page)
+
+		logRecords := database.LogDB.GetRecords()
+		PM.CorrelationEngine = correlation.CorrelationEngine{}
+		PM.CorrelationEngine.CorrelateRecords(logRecords, database.PartitionIdToObjectID)
+
 		for _, table := range database.Tables {
 
-			nofCorrelatedRecords := table.AddChangesHistory(correlationEngine.ByObjectID,
+			nofCorrelatedRecords := table.AddChangesHistory(PM.CorrelationEngine.ByObjectID,
 				database.PagesPerAllocUnitID)
+
+			for _, pageID := range table.PageIDsPerType["DATA"] {
+				tablePages[pageID] = table.ObjectId
+			}
+			for _, row := range table.Rows {
+				if row == nil {
+					continue
+				}
+				key := timeline.TableRowKey{ObjectID: table.ObjectId, RowID: row.RowId}
+				rowsByID[key] = row
+			}
+
 			fmt.Printf("Correlated %d records to table %s for database %s \n", nofCorrelatedRecords, table.Name, database.Name)
 
 		}
 
+		node := database.PagesPerAllocUnitID.GetHeadNode()
+		for node != nil {
+			for idx := range node.Pages {
+				page := &node.Pages[idx]
+				pagesByID[page.Header.PageId] = page
+			}
+			node = node.Next
+		}
+
+		correlatedRecords := make([]*correlation.CorrelatedRecord, 0, len(logRecords))
+		for _, record := range logRecords {
+			if correlatedRecord, ok := PM.CorrelationEngine.ByLSN[record.CurrentLSN]; ok {
+				correlatedRecords = append(correlatedRecords, correlatedRecord)
+			}
+		}
+		tm.AddEvents(correlatedRecords, pagesByID, tablePages, rowsByID)
+
+		PM.Timelines[guid] = &tm
 		PM.Databases[guid] = database
+
 	}
 }
 
