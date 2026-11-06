@@ -19,6 +19,8 @@ import (
 	"sync"
 )
 
+type PageIDsPerTypeMap map[string][]uint32
+
 type Table struct {
 	Name                           string
 	ObjectId                       int32
@@ -29,8 +31,10 @@ type Table struct {
 	Schema                         []tables.Column
 	Indexes                        []tables.Index
 	VarLenCols                     []int
-	PageIDsPerType                 map[string][]uint32 //pageType ->pageID
+	PageIDsPerType                 PageIDsPerTypeMap //pageType ->pageID
 	IndexType                      string
+	CreationDate                   string
+	ModifiedDate                   string
 }
 
 type ByRowId []tables.ColMap
@@ -198,6 +202,16 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 	}
 	return nofCorrelatedRecords
 
+}
+
+func (table Table) GetAllocatedPageIds() []uint32 {
+	var allocatedPages []uint32
+	for _, pages := range table.PageIDsPerType {
+		for _, pageId := range pages {
+			allocatedPages = append(allocatedPages, pageId)
+		}
+	}
+	return allocatedPages
 }
 
 func (table *Table) AddLogBasedRecord(record *LDF.Record, pageFlushed bool) {
