@@ -3,6 +3,7 @@ package reporter
 import (
 	db "MSSQLParser/db"
 	pages "MSSQLParser/page"
+	"MSSQLParser/timeline"
 	"fmt"
 	"sort"
 	"sync"
@@ -238,4 +239,8 @@ func (rp Reporter) ShowLDFInfo(database db.Database, pagesId []uint32,
 
 		database.LogDB.ShowPagesLDF(pagesId)
 	}
+}
+
+func (rp Reporter) ShowTimelineInfo(timeline *timeline.Timeline) {
+	timeline.Show()
 }

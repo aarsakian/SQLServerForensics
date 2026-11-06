@@ -427,6 +427,12 @@ func (PM ProcessManager) ShowInfo(selectedPages []uint32, filterlop string) {
 	}
 }
 
+func (PM ProcessManager) ShowTimelineInfo() {
+	for _, timeline := range PM.Timelines {
+		PM.reporter.ShowTimelineInfo(timeline)
+	}
+}
+
 func (PM ProcessManager) NewBroadcastServer(ctx context.Context, source <-chan int) {
 
 }
