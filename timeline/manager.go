@@ -2,30 +2,12 @@ package timeline
 
 import (
 	"MSSQLParser/correlation"
-	"MSSQLParser/db/tables"
 	"MSSQLParser/page"
-	"MSSQLParser/utils"
 )
 
 type Timeline struct {
 	// Timeline data structure to manage events
 	events []Event
-}
-
-type TableRowKey struct {
-	ObjectID int32
-	RowID    utils.RowId
-}
-
-type TableRows map[TableRowKey]*tables.Row
-
-type Event struct {
-	CorrelatedRecord *correlation.CorrelatedRecord
-	Page             *page.Page
-	Row              *tables.Row
-	TableObjectID    *int32
-	TablePageID      *uint32
-	RowID            *utils.RowId
 }
 
 func (tm *Timeline) AddEvents(correlatedRecords []*correlation.CorrelatedRecord,
@@ -49,5 +31,11 @@ func (tm *Timeline) AddEvents(correlatedRecords []*correlation.CorrelatedRecord,
 			}
 		}
 		tm.events = append(tm.events, event)
+	}
+}
+
+func (tm Timeline) Show() {
+	for _, event := range tm.events {
+		event.Show()
 	}
 }
