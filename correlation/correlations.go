@@ -56,6 +56,7 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 			//use zero based numbering log file
 			cr.RowId.FileId = record.Lop_Insert_Delete.RowId.FileId - 1
 			cr.RowId.PageId = record.Lop_Insert_Delete.RowId.PageId
+			cr.RowId.SlotNumber = record.Lop_Insert_Delete.RowId.SlotNumber
 
 			cr.PartitionId = record.Lop_Insert_Delete.PartitionID
 			cr.ObjectID = partitionIdToObjectId[cr.PartitionId]
@@ -63,6 +64,7 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 			cr.RowId = new(utils.RowId)
 			cr.RowId.FileId = record.Generic_LOP.RowId.FileId - 1
 			cr.RowId.PageId = record.Generic_LOP.RowId.PageId
+			cr.RowId.SlotNumber = record.Generic_LOP.RowId.SlotNumber
 
 			cr.PartitionId = record.Generic_LOP.PartitionID
 			cr.ObjectID = partitionIdToObjectId[cr.PartitionId]
@@ -70,6 +72,7 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 			cr.RowId = new(utils.RowId)
 			cr.RowId.FileId = record.Lop_Modify.RowId.FileId - 1
 			cr.RowId.PageId = record.Lop_Modify.RowId.PageId
+			cr.RowId.SlotNumber = record.Lop_Modify.RowId.SlotNumber
 
 			cr.PartitionId = record.Lop_Modify.PartitionID
 			cr.ObjectID = partitionIdToObjectId[cr.PartitionId]
