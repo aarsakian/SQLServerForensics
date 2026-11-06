@@ -419,7 +419,11 @@ func (db Database) ProcessTable(objectid int32, tname string, tType string, tabl
 	var sysrscols []tables.SysRsCol
 
 	table := Table{Name: tname, ObjectId: objectid, Type: tType,
-		PageIDsPerType: map[string][]uint32{}}
+		PageIDsPerType: PageIDsPerTypeMap{}}
+	if tableInfo, ok := db.tablesInfo[objectid]; ok {
+		table.CreationDate = utils.DateTimeTostr(tableInfo.Created[:])
+		table.ModifiedDate = utils.DateTimeTostr(tableInfo.Modified[:])
+	}
 
 	msg := fmt.Sprintf("reconstructing table %s  objectId %d type %s", table.Name, table.ObjectId, table.Type)
 	mslogger.Mslogger.Info(msg)
@@ -527,7 +531,7 @@ func (db Database) ProcessTable(objectid int32, tname string, tType string, tabl
 
 	indexedDataPerPage := table.setIndexContent(indexPages)
 
-	table.PageIDsPerType = map[string][]uint32{"DATA": dataPages.GetIDs(), "LOB": lobPages.GetIDs(),
+	table.PageIDsPerType = PageIDsPerTypeMap{"DATA": dataPages.GetIDs(), "LOB": lobPages.GetIDs(),
 		"Text": textLobPages.GetIDs(), "Index": indexPages.GetIDs(),
 		"IAM": iamPages.GetIDs(), "IndexedDATA": indexedDataPerPage}
 
