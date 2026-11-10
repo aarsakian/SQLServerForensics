@@ -78,6 +78,8 @@ github.com/aarsakian/FileSystemForensics v0.5.4-0.20260831071852-8da772c1a7b0 h1
 github.com/aarsakian/FileSystemForensics v0.5.4-0.20260831071852-8da772c1a7b0/go.mod h1:XuH5SZr6VxkEouBTxUmNWjQakXupBbk5mHNTK0x2fBU=
 github.com/aarsakian/FileSystemForensics v0.5.4-0.20260913093544-c257767da9bd h1:z60Heh1erJd/S8c5zDlIzPzzVdpJaY4HjwfabOvWXdU=
 github.com/aarsakian/FileSystemForensics v0.5.4-0.20260913093544-c257767da9bd/go.mod h1:DM5bDwPYUyKaOk+4X/g7bjRqeCSTyxIIwnbsrWPQ3p4=
+github.com/aarsakian/FileSystemForensics v0.5.4-0.20261110205254-0c398dbb99bf h1:ZCib5DPD0fiAwXSy674+0S0KG6usmPFnHom+EME7fqc=
+github.com/aarsakian/FileSystemForensics v0.5.4-0.20261110205254-0c398dbb99bf/go.mod h1:DM5bDwPYUyKaOk+4X/g7bjRqeCSTyxIIwnbsrWPQ3p4=
 github.com/aarsakian/MFTExtractor v0.0.0-20231011120430-cb35ae522379 h1:T2lSAVpvGsE2O7olYbLIFoRWTZF02aIZWgqymfKv8c8=
 github.com/aarsakian/MFTExtractor v0.0.0-20231011120430-cb35ae522379/go.mod h1:5rDBrKabUaUjAXOiPmJm8AdPAKkKcXit89TF48U8bBE=
 github.com/aarsakian/MFTExtractor v0.0.0-20231012164709-8e3d94c6a208 h1:s0GOggLWGsUMioWpEJG873BaNvSQk2VIXUH0s3Fi5mM=
