@@ -381,8 +381,24 @@ func (page *Page) parseGAM(data []byte, nofpages int) {
 	gamExtents := make(GAMExtents, nofpages/8)
 	GAMLen := 4
 	pos := 0
+
+	startOffset := 96
+
+	var endOffset int
+
+	//some databases do not have slotcnt
+	if page.Header.SlotCnt > 1 {
+		startOffset = int(page.Slots[1].Offset)
+	}
+
+	if page.Header.FreeData != 0 {
+		endOffset = int(page.Header.FreeData)
+	} else {
+		endOffset = int(page.Header.FreeCnt)
+	}
+
 outer:
-	for _, entry := range data[int(page.Slots[1].Offset)+GAMLen : page.Header.FreeData] {
+	for _, entry := range data[startOffset+GAMLen : endOffset] {
 
 		for i := range 8 {
 			if pos == nofpages/8 {
@@ -634,8 +650,27 @@ func (page *Page) parseDiffMAP(data []byte, nofpages int) {
 	diffMapLen := 4
 
 	pos := 0
+
+	startOffset := 96
+
+	var endOffset int
+
+	//some databases do not have slotcnt
+	if page.Header.SlotCnt > 1 {
+		startOffset = int(page.Slots[1].Offset)
+	}
+
+	if page.Header.FreeData != 0 {
+		endOffset = int(page.Header.FreeData)
+	} else {
+		endOffset = int(page.Header.FreeCnt)
+	}
+
+	if endOffset > len(data) {
+		return
+	}
 outer:
-	for _, entry := range data[int(page.Slots[1].Offset)+diffMapLen : page.Header.FreeData] {
+	for _, entry := range data[startOffset+diffMapLen : endOffset] {
 		for i := range 8 {
 			if pos == nofpages/8 {
 				break outer
