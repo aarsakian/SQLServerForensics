@@ -2,50 +2,197 @@ package LDF
 
 type OperationType map[uint8]string
 
+// OperationsType keeps the canonical SQL Server log operation names.
 var OperationsType = map[uint8]string{
-	0: "LOP_NULL",
-	1: "LOP_FORMAT_PAGE",
-	2: "LOP_INSERT_ROW", 3: "LOP_DELETE_ROW",
-	4: "LOP_MODIFY_ROW", 5: "LOP_MODIFY_HEADER", 6: "LOP_MODIFY_COLUMN",
-	7: "LOP_SET_BITS", 9: "LOP_DELTA_SYSIND", 10: "LOP_SET_FREE_SPACE", 11: "LOP_DELETE_SPLIT",
-	12: "LOP_UNDO_DELETE_SPLIT", 13: "LOP_EXPUNGE_ROWS", 15: "LOP_FORMAT_PAGE",
-	16: "LOP_FILE_HDR_MODIFY",
-	17: "LOP_SET_GAM_BITS", 18: "LOP_COUNT_DELTA", 19: "LOP_ROOT_CHANGE",
-	20: "LOP_MARK_SAVEPOINT", 21: "LOP_INSERT_SPLIT",
-	22: "LOP_INSYSXACT", 23: "LOP_DELETE_INDEX", 24: "LOP_INSERT_INDEX",
-
-	25: "LOP_MODIFY_INDEX", 26: "LOP_DELETE_LEAF", 27: "LOP_INSERT_LEAF",
-	28: "LOP_MODIFY_LEAF", 29: "LOP_DELETE_INTERNAL", 30: "LOP_INSERT_INTERNAL", 31: "LOP_MODIFY_INTERNAL",
-	32: "LOP_DELETE_BLOB",
-	33: "LOP_INSERT_BLOB", 34: "LOP_MODIFY_BLOB", 35: "LOP_DELETE_TEXT",
-	36: "LOP_COMPACT_SLOT", 37: "LOP_DELETE_ROWS_VERSION",
-	38: "LOP_INSERT_TEXT", 39: "LOP_MODIFY_TEXT",
-	40: "LOP_DELETE_XML", 41: "LOP_INSERT_XML", 42: "LOP_MODIFY_XML",
-	43: "LOP_DELETE_FILESTREAM", 44: "LOP_INSERT_FILESTREAM", 45: "LOP_MODIFY_FILESTREAM",
-	128: "LOP_BEGIN_XACT", 129: "LOP_COMMIT_XACT",
-	130: "LOP_ABORT_XACT", 131: "LOP_PREP_XACT", 132: "LOP_MARK_SAVEPOINT ",
-	133: "LOP_FORGET_XACT", 134: "LOP_CREATE_FILE", 135: "LOP_DROP_FILE",
-	136: "LOP_MARK_DDL", 137: "LOP_HOBT_DDL",
-	140: "LOP_HOBT_DELTA", 141: "LOP_LOCK_XACT",
+	0:   "LOP_NULL",
+	1:   "LOP_FORMAT_PAGE",
+	2:   "LOP_INSERT_ROW",
+	3:   "LOP_DELETE_ROW",
+	4:   "LOP_MODIFY_ROW",
+	5:   "LOP_MODIFY_HEADER",
+	6:   "LOP_MODIFY_COLUMN",
+	7:   "LOP_SET_BITS",
+	9:   "LOP_DELTA_SYSIND",
+	10:  "LOP_SET_FREE_SPACE",
+	11:  "LOP_DELETE_SPLIT",
+	12:  "LOP_UNDO_DELETE_SPLIT",
+	13:  "LOP_EXPUNGE_ROWS",
+	15:  "LOP_FORMAT_PAGE",
+	16:  "LOP_FILE_HDR_MODIFY",
+	17:  "LOP_SET_GAM_BITS",
+	18:  "LOP_COUNT_DELTA",
+	19:  "LOP_ROOT_CHANGE",
+	20:  "LOP_MARK_SAVEPOINT",
+	21:  "LOP_INSERT_SPLIT",
+	22:  "LOP_INSYSXACT",
+	23:  "LOP_DELETE_INDEX",
+	24:  "LOP_INSERT_INDEX",
+	25:  "LOP_MODIFY_INDEX",
+	26:  "LOP_DELETE_LEAF",
+	27:  "LOP_INSERT_LEAF",
+	28:  "LOP_MODIFY_LEAF",
+	29:  "LOP_DELETE_INTERNAL",
+	30:  "LOP_INSERT_INTERNAL",
+	31:  "LOP_MODIFY_INTERNAL",
+	32:  "LOP_DELETE_BLOB",
+	33:  "LOP_INSERT_BLOB",
+	34:  "LOP_MODIFY_BLOB",
+	35:  "LOP_DELETE_TEXT",
+	36:  "LOP_COMPACT_SLOT",
+	37:  "LOP_DELETE_ROWS_VERSION",
+	38:  "LOP_INSERT_TEXT",
+	39:  "LOP_MODIFY_TEXT",
+	40:  "LOP_DELETE_XML",
+	41:  "LOP_INSERT_XML",
+	42:  "LOP_MODIFY_XML",
+	43:  "LOP_DELETE_FILESTREAM",
+	44:  "LOP_INSERT_FILESTREAM",
+	45:  "LOP_MODIFY_FILESTREAM",
+	128: "LOP_BEGIN_XACT",
+	129: "LOP_COMMIT_XACT",
+	130: "LOP_ABORT_XACT",
+	131: "LOP_PREP_XACT",
+	132: "LOP_MARK_SAVEPOINT",
+	133: "LOP_FORGET_XACT",
+	134: "LOP_CREATE_FILE",
+	135: "LOP_DROP_FILE",
+	136: "LOP_MARK_DDL",
+	137: "LOP_HOBT_DDL",
+	140: "LOP_HOBT_DELTA",
+	141: "LOP_LOCK_XACT",
 	146: "LOP_MODIFY_STREAMFILE_HDR",
-	148: "LOP_BP_DBVER", 150: "LOP_BEGIN_CKPT",
-	152: "LOP_XACT_CKPT", 153: "LOP_END_CKPT", 154: "LOP_BUF_WRITE", 155: "LOP_IDENTITY_TYPE",
-	160: "LOP_BEGIN_RECOVERY", 161: "LOP_END_RECOVERY", 162: "LOP_NONLOGGED_OP",
-	170: "LOP_SORT_BEGIN", 171: "LOP_SORT_END", 172: "LOP_SORT_EXTENT",
-	173: "LOP_CREATE_INDEX", 174: "LOP_DROP_INDEX", 175: "LOP_SORT_MEMORY",
-	200: "LOP_REPL_COMMAND", 201: "LOP_BEGIN_UPDATE", 202: "LOP_END_UPDATE",
-	203: "LOP_TEXT_POINTER", 204: "LOP_TEXT_INFO_BEGIN", 205: "LOP_TEXT_INFO_END",
-	206: "LOP_REPL_NOOP", 207: "LOP_TEXT_VALUE", 211: "LOP_SHINK_NOOP", 221: "LOP_INVALIDATE_CACHE",
+	148: "LOP_BP_DBVER",
+	150: "LOP_BEGIN_CKPT",
+	152: "LOP_XACT_CKPT",
+	153: "LOP_END_CKPT",
+	154: "LOP_BUF_WRITE",
+	155: "LOP_IDENTITY_TYPE",
+	160: "LOP_BEGIN_RECOVERY",
+	161: "LOP_END_RECOVERY",
+	162: "LOP_NONLOGGED_OP",
+	170: "LOP_SORT_BEGIN",
+	171: "LOP_SORT_END",
+	172: "LOP_SORT_EXTENT",
+	173: "LOP_CREATE_INDEX",
+	174: "LOP_DROP_INDEX",
+	175: "LOP_SORT_MEMORY",
+	200: "LOP_REPL_COMMAND",
+	201: "LOP_BEGIN_UPDATE",
+	202: "LOP_END_UPDATE",
+	203: "LOP_TEXT_POINTER",
+	204: "LOP_TEXT_INFO_BEGIN",
+	205: "LOP_TEXT_INFO_END",
+	206: "LOP_REPL_NOOP",
+	207: "LOP_TEXT_VALUE",
+	211: "LOP_SHINK_NOOP",
+	221: "LOP_INVALIDATE_CACHE",
 }
 
-// 0->7 heap & index
-// 8->14 allocation & space management
-// 15->17 versioning & spapshot isolation
-// 18->21 system catalogs & metadata
-// 22->25 transaction & log management
-//26-27 filestream
-//28->31 recovery & repair
+// OperationTypeDescriptions adds a concise human-readable interpretation for each LOP code.
+var OperationTypeDescriptions = map[uint8]string{
+	0:   "No operation / null record",
+	1:   "Format a page",
+	2:   "Insert a row into a heap or index",
+	3:   "Delete a row from a heap or index",
+	4:   "Modify an existing row",
+	5:   "Modify a page header",
+	6:   "Modify a column value",
+	7:   "Set bits in a page or allocation map",
+	9:   "Delta change to sysind / internal metadata",
+	10:  "Set free space information",
+	11:  "Delete split information for a page split",
+	12:  "Undo a delete split operation",
+	13:  "Expunge rows from a page",
+	15:  "Page was reformatted",
+	16:  "File header modified",
+	17:  "GAM bits modified",
+	18:  "Count delta applied",
+	19:  "Root page changed",
+	20:  "Mark a savepoint",
+	21:  "Insert a split record",
+	22:  "System transaction record",
+	23:  "Delete an index entry",
+	24:  "Insert an index entry",
+	25:  "Modify an index entry",
+	26:  "Delete a leaf page record",
+	27:  "Insert a leaf page record",
+	28:  "Modify a leaf page record",
+	29:  "Delete an internal page record",
+	30:  "Insert an internal page record",
+	31:  "Modify an internal page record",
+	32:  "Delete a BLOB record",
+	33:  "Insert a BLOB record",
+	34:  "Modify a BLOB record",
+	35:  "Delete text data",
+	36:  "Compact a slot",
+	37:  "Delete rows version versioning data",
+	38:  "Insert text data",
+	39:  "Modify text data",
+	40:  "Delete XML data",
+	41:  "Insert XML data",
+	42:  "Modify XML data",
+	43:  "Delete FILESTREAM data",
+	44:  "Insert FILESTREAM data",
+	45:  "Modify FILESTREAM data",
+	128: "Begin a transaction",
+	129: "Commit a transaction",
+	130: "Abort a transaction",
+	131: "Prepare a transaction",
+	132: "Mark a savepoint in a transaction",
+	133: "Forget an aborted transaction",
+	134: "Create a file",
+	135: "Drop a file",
+	136: "Mark a DDL change",
+	137: "HOBT DDL change",
+	140: "HOBT delta change",
+	141: "Lock a transaction",
+	146: "Modify a stream file header",
+	148: "Database version changed",
+	150: "Begin a checkpoint",
+	152: "Transaction checkpoint record",
+	153: "End a checkpoint",
+	154: "Buffer write operation",
+	155: "Identity value changed",
+	160: "Begin recovery",
+	161: "End recovery",
+	162: "Non-logged operation",
+	170: "Begin a sort operation",
+	171: "End a sort operation",
+	172: "Sort extent operation",
+	173: "Create an index",
+	174: "Drop an index",
+	175: "Sort memory operation",
+	200: "Replication command",
+	201: "Begin a row update",
+	202: "End a row update",
+	203: "Text pointer record",
+	204: "Begin text metadata change",
+	205: "End text metadata change",
+	206: "Replication no-op",
+	207: "Text value record",
+	211: "Shrink no-op / no additional work",
+	221: "Invalidate cache",
+}
 
+func GetOperationTypeDescription(operation uint8) string {
+	if description, ok := OperationTypeDescriptions[operation]; ok {
+		return description
+	}
+	if operationName, ok := OperationsType[operation]; ok {
+		return operationName
+	}
+	return "Unknown operation type"
+}
+
+// 0-7: heap and index operations
+// 8-14: allocation and space-management operations
+// 15-17: versioning and snapshot-isolation operations
+// 18-21: system catalog and metadata operations
+// 22-25: transaction and log-management operations
+// 26-27: FILESTREAM operations
+// 28-31: recovery and repair operations
+
+// ContextType holds the SQL Server log record context categories for the affected data structure.
 var ContextType = map[uint8]string{
 	0x01: "LCX_HEAP",
 	0x02: "LCX_CLUSTERED",
@@ -61,14 +208,52 @@ var ContextType = map[uint8]string{
 	0x0C: "LCX_BCM",
 	0x0D: "LCX_FILE_HEADER",
 	0x0E: "LCX_BOOT_PAGE",
-	0x0F: "LCX_BOOT_PAGE_CKPT", // Η τιμή που αναφέραμε πριν
+	0x0F: "LCX_BOOT_PAGE_CKPT",
 	0x10: "LCX_SYS_TABLE",
 	0x11: "LCX_LOB_DATA",
 	0x12: "LCX_LOB_INDEX",
 	0x13: "LCX_LOB_MAP",
 	0x14: "LCX_METADATA",
-	0x15: "LCX_DIFF_MAP", // Συχνά εμφανίζεται και ως 0x17 σε νεότερες εκδόσεις
+	0x15: "LCX_DIFF_MAP",
 	0x16: "LCX_XACT_CKPT",
-	0x17: "LCX_BOOT_PAGE_DIFF_MAP", // Πιθανή τιμή για το 0x17 που είδατε
+	0x17: "LCX_BOOT_PAGE_DIFF_MAP",
 	0x18: "LCX_RECOVERY_UNIT",
+}
+
+// ContextTypeDescriptions adds a human-readable interpretation for each log record context.
+var ContextTypeDescriptions = map[uint8]string{
+	0x01: "Heap page",
+	0x02: "Clustered index page",
+	0x03: "Index leaf page",
+	0x04: "Index intermediate page",
+	0x05: "Text mix page",
+	0x06: "Text tree page",
+	0x07: "IAM page",
+	0x08: "GAM allocation map",
+	0x09: "SGAM allocation map",
+	0x0A: "PFS page",
+	0x0B: "ML map page",
+	0x0C: "BCM page",
+	0x0D: "Database file header",
+	0x0E: "Boot page",
+	0x0F: "Boot page checkpoint context",
+	0x10: "System table page",
+	0x11: "LOB data page",
+	0x12: "LOB index page",
+	0x13: "LOB map page",
+	0x14: "Metadata page",
+	0x15: "Differential map page",
+	0x16: "Transaction checkpoint context",
+	0x17: "Boot page differential map context",
+	0x18: "Recovery unit context",
+}
+
+func GetContextTypeDescription(context uint8) string {
+	if description, ok := ContextTypeDescriptions[context]; ok {
+		return description
+	}
+	if contextName, ok := ContextType[context]; ok {
+		return contextName
+	}
+	return "Unknown context type"
 }
