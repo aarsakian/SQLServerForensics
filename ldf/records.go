@@ -70,8 +70,16 @@ func (record Record) GetOperationType() string {
 	return OperationsType[record.Operation]
 }
 
+func (record Record) GetOperationTypeDescription() string {
+	return GetOperationTypeDescription(record.Operation)
+}
+
 func (record Record) GetContextType() string {
 	return ContextType[record.Context]
+}
+
+func (record Record) GetContextTypeDescription() string {
+	return GetContextTypeDescription(record.Context)
 }
 
 func (record Record) HasGreaterEqualLSN(lsn utils.LSN) bool {
@@ -337,6 +345,21 @@ func (records Records) DetermineOldestActiveTransactionLSN() (utils.LSN, error) 
 	}
 
 	return oldestActiveLSN, nil
+}
+
+func (records Records) DetermineLastActiveTransactionLSN() (utils.LSN, error) {
+	beginCheckpointRecords := records.FilterByOperation("LOP_BEGIN_CKPT")
+	if len(beginCheckpointRecords) > 0 {
+		lastCheckpointLSN := beginCheckpointRecords[0].CurrentLSN
+		for _, record := range beginCheckpointRecords[1:] {
+			if record.CurrentLSN.IsGreaterEqual(lastCheckpointLSN) {
+				lastCheckpointLSN = record.CurrentLSN
+			}
+		}
+		return lastCheckpointLSN, nil
+	}
+
+	return records.DetermineOldestActiveTransactionLSN()
 }
 
 func (records Records) UpdateActiveStatus(minLSN utils.LSN) {
