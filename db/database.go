@@ -46,7 +46,6 @@ type Database struct {
 	DirtyPages            map[uint32]utils.LSN
 	State                 string
 	PartitionIdToObjectID map[uint64]int32
-	CorrelationEngine     *correlation.CorrelationEngine
 }
 
 type SystemTable interface {
