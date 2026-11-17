@@ -8,23 +8,33 @@ import (
 	"fmt"
 )
 
-type LOP_BEGIN_XACT struct {
-	SPID                      uint16
-	Unknown                   [2]byte
-	BeginlogStatus            uint32
-	Unknown2                  [8]byte
-	BeginTime                 [8]byte //DateTime
-	XactID                    uint32
-	Unknown3                  [10]byte
-	OldestActiveTransactionID utils.TransactionID
-	Unknown4                  [10]byte
-	TransactionNameLen        uint16
-	Unknown5                  [4]byte
-	TransactionName           string
-	TransactionSID            uint32
+type LOP_PREP_XACT struct {
+	MasterXDESID   utils.TransactionID
+	Uknown         [14]byte
+	PreLogBeginLSN utils.LSN
+	Uknown2        [2]byte
+	PrepareTime    [8]byte
 }
 
-type LOP_COMMIT struct {
+type LOP_BEGIN_XACT struct {
+	SPID                      uint16              //0-2
+	Unknown                   [2]byte             //2-4
+	BeginlogStatus            uint32              //4-8
+	XactType                  uint32              //8-12
+	Unknown2                  [4]byte             //12-16
+	BeginTime                 [8]byte             //DateTime
+	XactID                    uint32              //24-28
+	Unknown3                  [10]byte            //28-38
+	OldestActiveTransactionID utils.TransactionID //38-44
+	Unknown4                  [10]byte            //44-54
+	TransactionNameLen        uint16              //54-56
+	TransactionSIDLen         uint16              //56-58
+	Uknown5                   [2]byte
+	TransactionName           string
+	TransactionSID            []byte
+}
+
+type LOP_COMMIT_XACT struct {
 	EndTime          [8]byte //DateTime
 	TransactionBegin utils.LSN
 	Unknown          [22]byte
@@ -186,14 +196,26 @@ func (lop_modify *LOP_MODIFY) Process(bs []byte) error {
 
 func (lop_begin *LOP_BEGIN_XACT) Process(bs []byte) {
 
-	utils.Unmarshal(bs, lop_begin)
-	if 60+int(lop_begin.TransactionNameLen) > len(bs) {
+	readBytes, err := utils.Unmarshal(bs, lop_begin)
+	if err != nil {
+		mslogger.Mslogger.Error(err)
 		return
 	}
-	lop_begin.TransactionName = utils.DecodeUTF16(bs[60 : 60+lop_begin.TransactionNameLen])
+
+	if readBytes+int(lop_begin.TransactionNameLen) > len(bs) {
+		return
+	}
+
+	lop_begin.TransactionName = utils.DecodeUTF16(bs[readBytes : uint16(readBytes)+lop_begin.TransactionNameLen])
+
+	if readBytes+int(lop_begin.TransactionSIDLen)+int(lop_begin.TransactionNameLen) > len(bs) {
+		return
+	}
+
+	copy(lop_begin.TransactionSID, bs[uint16(readBytes)+lop_begin.TransactionNameLen:uint16(readBytes)+lop_begin.TransactionNameLen+lop_begin.TransactionSIDLen])
 }
 
-func (lop_begin *LOP_BEGIN_XACT) ShowInfo() {
+func (lop_begin LOP_BEGIN_XACT) ShowInfo() {
 	fmt.Printf("BegTime %s Xact ID %d Trans Name %s Trans SID %d\n",
 		utils.DateTimeTostr(lop_begin.BeginTime[:]),
 		lop_begin.XactID, lop_begin.TransactionName, lop_begin.TransactionSID)
@@ -209,12 +231,12 @@ func (lop_begin_ckpt LOP_BEGIN_CKPT) ShowInfo() {
 		utils.DateTimeTostr(lop_begin_ckpt.BeginTime[:]), lop_begin_ckpt.BeginDBVersion)
 }
 
-func (lop_commit *LOP_COMMIT) Process(bs []byte) {
+func (lop_commit *LOP_COMMIT_XACT) Process(bs []byte) {
 	utils.Unmarshal(bs, lop_commit)
 
 }
 
-func (lop_commit LOP_COMMIT) ShowInfo() {
+func (lop_commit LOP_COMMIT_XACT) ShowInfo() {
 	fmt.Printf("EndTime %s Trans Begin %s XactID %d\n", utils.DateTimeTostr(lop_commit.EndTime[:]),
 		lop_commit.TransactionBegin.ToStr(), lop_commit.XactID)
 }
