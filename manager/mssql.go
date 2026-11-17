@@ -49,6 +49,7 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 	showDiffMap bool, showComparisons bool, showHeader bool, showSlots bool, showTableSchema bool,
 	showTableContent bool, showTableAllocation string,
 	showTableIndex bool, showPageStats bool, showIndex bool, toTableRow int,
+	showTimeline bool,
 	skippedTableRows int, selectedTableRows []int, showcarved bool, showTableLDF bool,
 	showLDF bool, tabletype string, raw bool, colnames []string,
 	exportFormat string, exportBlob bool, exportPath string, exportIndex bool,
@@ -81,6 +82,7 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 		ShowRowPageInfo:     showRowPageInfo,
 		ShowRowLogInfo:      showRowLogInfo,
 		ShowIndex:           showIndex,
+		ShowTimeline:        showTimeline,
 		ToTableRow:          toTableRow,
 		SkippedTableRows:    skippedTableRows,
 		SelectedTableRows:   selectedTableRows,
@@ -197,8 +199,10 @@ func (PM *ProcessManager) ProcessDBFiles(mdffiles []string, ldffiles []string,
 		}
 
 		minLsn, _ := logdb.GetMinLSN(beginLSN)
-
-		keyb := append([]byte(dir), minLsn.ToBytes()...)
+		if minLsn.IsLess(beginLSN) {
+			fmt.Printf("There are active transactions before the checkpoint")
+		}
+		keyb := append([]byte(dir), beginLSN.ToBytes()...)
 		sum := md5.Sum(keyb)
 
 		dbkey = fmt.Sprintf("%s_%s", logdb.GetBindingID(), hex.EncodeToString(sum[:]))
@@ -264,7 +268,9 @@ func (PM *ProcessManager) FilterDatabases(pageType string, systemTables string) 
 
 }
 
-func (PM *ProcessManager) ProcessTables() {
+func (PM *ProcessManager) ProcessTables() (int, int) {
+	totalTables := 0
+	totalRows := 0
 
 	for guid, database := range PM.Databases {
 		wg := new(sync.WaitGroup)
@@ -294,9 +300,10 @@ func (PM *ProcessManager) ProcessTables() {
 			for table := range listener2 {
 
 				database.Tables = append(database.Tables, table)
+				totalRows += len(table.Rows)
 
 			}
-
+			totalTables += len(database.Tables)
 			PM.Databases[guid] = database
 		}(wg)
 
@@ -304,6 +311,7 @@ func (PM *ProcessManager) ProcessTables() {
 		cancel()
 	}
 
+	return totalTables, totalRows
 }
 
 func (PM ProcessManager) ProcessTablesSystemInfo() {
@@ -385,7 +393,11 @@ func (PM *ProcessManager) BuildTimelines() {
 				rowsByID[key] = row
 			}
 
-			fmt.Printf("Correlated %d records to table %s for database %s \n", nofCorrelatedRecords, table.Name, database.Name)
+			if nofCorrelatedRecords > 0 {
+				msg := fmt.Sprintf("Correlated %d records to table %s for database %s", nofCorrelatedRecords, table.Name, database.Name)
+				logger.Mslogger.Info(msg)
+				fmt.Printf("%s\n", msg)
+			}
 
 		}
 
@@ -425,14 +437,23 @@ func (PM ProcessManager) ShowInfo(selectedPages []uint32, filterlop string) {
 		PM.reporter.ShowPageInfo(database, selectedPages, filterlop)
 		PM.reporter.ShowLDFInfo(database, selectedPages, filterlop)
 	}
-}
-
-func (PM ProcessManager) ShowTimelineInfo() {
 	for _, timeline := range PM.Timelines {
 		PM.reporter.ShowTimelineInfo(timeline)
 	}
 }
 
 func (PM ProcessManager) NewBroadcastServer(ctx context.Context, source <-chan int) {
+
+}
+
+func (PM ProcessManager) Show(selectedPageIds []uint32, filter_lop string) {
+
+	PM.ShowTableInfo()
+
+	PM.ShowInfo(selectedPageIds, filter_lop)
+
+	if PM.reporter.ShowComparisons {
+		PM.ShowComparisons()
+	}
 
 }
