@@ -447,7 +447,7 @@ the date) being the number of days before or after the base date of January 1, 1
 */
 func DateTimeTostr(data []byte) string {
 	day, month, years, hours, minutes, seconds, msecs := parseDateTime(data)
-	return fmt.Sprintf("%d-%d-%d %d:%02d:%02d.%03d", years, month, day, hours, minutes, seconds, msecs)
+	return fmt.Sprintf("%04d-%02d-%02d %02d:%02d:%02d.%03d", years, month, day, hours, minutes, seconds, msecs)
 }
 
 func DateTimeToTime(data []byte) time.Time {
