@@ -36,6 +36,7 @@ type Reporter struct {
 	ShowCarved          bool
 	ShowTableLDF        bool
 	ShowLDF             bool
+	ShowTimeline        bool
 	TableType           string
 	Raw                 bool
 	ShowColNames        []string
@@ -242,5 +243,7 @@ func (rp Reporter) ShowLDFInfo(database db.Database, pagesId []uint32,
 }
 
 func (rp Reporter) ShowTimelineInfo(timeline *timeline.Timeline) {
-	timeline.Show()
+	if rp.ShowTimeline {
+		timeline.Show()
+	}
 }
