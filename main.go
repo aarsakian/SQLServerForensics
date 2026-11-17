@@ -161,7 +161,7 @@ func main() {
 	showIndex := flag.Bool("showindex", false, "show index contents")
 	showLDF := flag.Bool("showldf", false, "show vlf, log blocks and records of ldf files")
 	showBCM := flag.Bool("showbcm", false, "show bulk difference map")
-
+	showTimeline := flag.Bool("showtimeline", false, "show timeline of events")
 	showTableLDF := flag.Bool("showtableldf", false, "show table log record info (must be used with table)")
 	showTableAllocation := flag.String("showtableallocation", "",
 		"show pages that the table has been allocated write 'simple', 'sorted' or 'links' to see the linked page structure")
@@ -265,6 +265,11 @@ func main() {
 	if *colnames != "" {
 		tableProcessingFlags = append(tableProcessingFlags, "-colnames")
 	}
+
+	if *showTimeline {
+		tableProcessingFlags = append(tableProcessingFlags, "-showtimeline")
+	}
+
 	if err := validateTableProcessingFlags(*processTables, tableProcessingFlags...); err != nil {
 		log.Fatal(err)
 	}
@@ -625,6 +630,7 @@ func main() {
 		*showDataCols, *showPFS, *showBCM, *showDiffMapExtents, *showComparisons, *showHeader, *showSlots, *showTableSchema,
 		*showTableContent, *showTableAllocation,
 		*showTableIndex, *showPageStats, *showIndex, *toTableRows,
+		*showTimeline,
 		*skippedTableRows, selectedTableRowsInt,
 		*carve, *showTableLDF,
 		*showLDF, *tabletype, *raw, strings.Split(*colnames, ","),
@@ -660,7 +666,7 @@ func main() {
 		for databaseName := range pm.Databases {
 			pm.CompareWithBase(databaseName)
 		}
-		pm.ShowComparisons()
+
 	}
 
 	fmt.Printf("Processed %d pages %d MB in %0.2f secs \n",
@@ -670,19 +676,22 @@ func main() {
 
 	if *processTables {
 
-		pm.ProcessTables()
-		pm.Correlate()
+		totalTables, totalRows := pm.ProcessTables()
 
-		pm.ShowTableInfo()
-		pm.ExportTables(selectedTableRowsInt)
+		fmt.Printf("Processed %d databases with %d tables and %d rows in %0.2f secs \n",
+			len(pm.Databases), totalTables, totalRows, time.Since(now).Seconds())
 
-		fmt.Printf("Finished in %0.2f secs\n", time.Since(now).Seconds())
+		pm.BuildTimelines()
+
 	}
 
 	if *userTableSystemInfo {
 		pm.ProcessTablesSystemInfo()
 	}
 
-	pm.ShowInfo(showPageIDs, *filterlop)
+	pm.ExportTables(selectedTableRowsInt)
 
+	pm.Show(showPageIDs, *filterlop)
+
+	fmt.Printf("Finished in %0.2f secs\n", time.Since(now).Seconds())
 }
