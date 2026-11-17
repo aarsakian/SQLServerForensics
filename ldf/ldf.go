@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 )
 
 /*if a page is modified in the buffer cache, it isn't immediately written back to disk;
@@ -313,6 +314,7 @@ func (vlf *VLF) Process(file os.File, offset int64, carve bool) int {
 
 func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool) (int, error) {
 	recordOffsets := make(RecordOffsets, logBlock.Header.NofSlots)
+	var endRecordOffset int
 
 	LSN_to_Record := make(map[utils.LSN]*Record)
 	allRecordOffsetsAreZero := true
@@ -348,7 +350,10 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 		return 0, errors.New(msg)
 	}
 
-	for _, recordOffset := range recordOffsets {
+	//noticed out of order offsets
+	slices.Sort(recordOffsets)
+
+	for idx, recordOffset := range recordOffsets {
 		if recordOffset == 0 {
 			msg := fmt.Sprintf("log record offset is zero at offset %d", baseOffset)
 			mslogger.Mslogger.Warning(msg)
@@ -395,10 +400,20 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 		if !carve && record.Carved {
 			continue
 		}
+		//recordHeader Size
 		recordOffset += 20 + 4
 
-		//LOP_BEGIN_CKPT = start of checkpoint
-		//LOP_END_CKPT = end of checkpoint
+		if idx < len(recordOffsets)-1 {
+			endRecordOffset = int(recordOffsets[idx+1])
+		} else {
+			endRecordOffset = len(bs) - 1
+		}
+
+		if recordOffset > uint16(endRecordOffset) {
+			mslogger.Mslogger.Warning(fmt.Sprintf("lop body record offset exceeds end record offset %d %d", recordOffset, endRecordOffset))
+			continue
+		}
+
 		switch OperationsType[record.Operation] {
 
 		case "LOP_INSERT_ROW", "LOP_DELETE_ROW", "LOP_INSERT_SPLIT",
@@ -408,7 +423,7 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 
 			// here we have datarows
 			if record.GetContextType() == "LCX_HEAP" || record.GetContextType() == "LCX_CLUSTERED" {
-				lop_insert_delete.Process(bs[recordOffset:])
+				lop_insert_delete.Process(bs[recordOffset:endRecordOffset])
 				record.Lop_Insert_Delete = lop_insert_delete
 			}
 
@@ -421,31 +436,34 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 				record.GetContextType() == "LCX_LOB_DATA" ||
 				record.GetContextType() == "LCX_METADATA" {
 				lop_modify := new(LOP_MODIFY)
-				lop_modify.Process(bs[recordOffset:])
+				lop_modify.Process(bs[recordOffset:endRecordOffset])
 				record.Lop_Modify = lop_modify
 
 			}
 
 		case "LOP_BEGIN_XACT":
 			lop_begin_xact := new(LOP_BEGIN_XACT)
-			lop_begin_xact.Process(bs[recordOffset:])
+			lop_begin_xact.Process(bs[recordOffset:endRecordOffset])
 			record.Lop_Begin = lop_begin_xact
 		case "LOP_COMMIT_XACT":
-			lop_commit := new(LOP_COMMIT)
-			lop_commit.Process(bs[recordOffset:])
+			lop_commit := new(LOP_COMMIT_XACT)
+			lop_commit.Process(bs[recordOffset:endRecordOffset])
 			record.Lop_Commit = lop_commit
 		case "LOP_BEGIN_CKPT":
 			lop_begin_ckpt := new(LOP_BEGIN_CKPT)
-			lop_begin_ckpt.Process(bs[recordOffset:])
+			lop_begin_ckpt.Process(bs[recordOffset:endRecordOffset])
 			record.Lop_Begin_CKPT = lop_begin_ckpt
 		case "LOP_END_CKPT":
 			lop_end_ckpt := new(LOP_END_CKPT)
-			lop_end_ckpt.Process(bs[recordOffset:])
+			lop_end_ckpt.Process(bs[recordOffset:endRecordOffset])
 			record.Lop_End_CKPT = lop_end_ckpt
 		case "LOP_EXPUNGE_ROWS":
 			lop_exp_row := new(Generic_LOP)
-			lop_exp_row.Process(bs[recordOffset:])
+			lop_exp_row.Process(bs[recordOffset:endRecordOffset])
 			record.Generic_LOP = lop_exp_row
+		default:
+
+			mslogger.Mslogger.Info(fmt.Sprintf("Unsupported lop operation %s data %x", OperationsType[record.Operation], bs[recordOffset:endRecordOffset]))
 		}
 
 		logBlock.Records = append(logBlock.Records, record)
