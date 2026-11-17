@@ -3,6 +3,7 @@ package correlation
 import (
 	LDF "MSSQLParser/ldf"
 	"MSSQLParser/utils"
+	"fmt"
 	"time"
 )
 
@@ -11,6 +12,7 @@ type CorrelatedRecord struct {
 	TxID      string
 	XactID    uint32
 	Operation string
+	Context   string
 
 	PartitionId uint64
 	ObjectID    int32
@@ -49,7 +51,8 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 			LSN:       record.CurrentLSN,
 			TxID:      record.TransactionID.ToStr(),
 			LogRecord: record,
-			Operation: record.GetOperationType(),
+			Context:   record.GetContextTypeDescription(),
+			Operation: record.GetOperationTypeDescription(),
 		}
 		if record.Lop_Insert_Delete != nil {
 			cr.RowId = new(utils.RowId)
@@ -100,5 +103,33 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 		if cr.ObjectID != 0 {
 			ce.ByObjectID[cr.ObjectID] = append(ce.ByObjectID[cr.ObjectID], cr)
 		}
+	}
+}
+
+func (cr CorrelatedRecord) Show() {
+	fmt.Printf("LSN %s transaction %s %s %s",
+		cr.LSN.ToStr(), cr.TxID, cr.Operation, cr.Context)
+
+	if cr.ObjectID != 0 {
+		fmt.Printf("object %d ", cr.ObjectID)
+	}
+
+	if cr.PartitionId != 0 {
+		fmt.Printf("partitionId %d", cr.PartitionId)
+	}
+
+	if cr.XactID != 0 {
+		fmt.Printf(" xact %d", cr.XactID)
+	}
+	if !cr.Timestamp.IsZero() {
+		fmt.Printf(" timestamp %s", cr.Timestamp.Format(time.RFC3339))
+	}
+	if cr.RowId != nil {
+		fmt.Printf(" row %s", cr.RowId.ToStr())
+	}
+	fmt.Println()
+
+	if cr.LogRecord != nil {
+		cr.LogRecord.ShowLOPInfo("any")
 	}
 }
