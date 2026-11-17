@@ -36,8 +36,8 @@ func TestAddEventsIncludesTablePageAndAffectedRow(t *testing.T) {
 		t.Errorf("event table = object %v, page %v; want object 42, page 12",
 			event.TableObjectID, event.TablePageID)
 	}
-	if event.RowID == nil || *event.RowID != rowID {
-		t.Errorf("event row ID = %v, want %+v", event.RowID, rowID)
+	if event.CorrelatedRecord.RowId == nil || *event.CorrelatedRecord.RowId != rowID {
+		t.Errorf("correlated record row ID = %v, want %+v", event.CorrelatedRecord.RowId, rowID)
 	}
 	if event.Row != row {
 		t.Error("event does not reference the matching table row")
@@ -64,8 +64,8 @@ func TestAddEventsKeepsUnmappedRecordsWithNilTableDetails(t *testing.T) {
 	if event.TableObjectID != nil || event.TablePageID != nil || event.Row != nil {
 		t.Errorf("unmapped event table details should be nil: %+v", event)
 	}
-	if event.RowID == nil || *event.RowID != *record.RowId {
-		t.Errorf("event row ID = %v, want %+v", event.RowID, *record.RowId)
+	if event.CorrelatedRecord.RowId == nil || *event.CorrelatedRecord.RowId != *record.RowId {
+		t.Errorf("correlated record row ID = %v, want %+v", event.CorrelatedRecord.RowId, *record.RowId)
 	}
 }
 
@@ -84,7 +84,7 @@ func TestAddEventsIncludesRecordsWithoutRowID(t *testing.T) {
 		t.Fatal("event did not preserve transaction-level log record")
 	}
 	if event.Page != nil || event.Row != nil || event.TableObjectID != nil ||
-		event.TablePageID != nil || event.RowID != nil {
+		event.TablePageID != nil {
 		t.Errorf("record without row ID should have nil page/table/row details: %+v", event)
 	}
 }
