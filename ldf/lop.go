@@ -216,7 +216,7 @@ func (lop_begin *LOP_BEGIN_XACT) Process(bs []byte) {
 }
 
 func (lop_begin LOP_BEGIN_XACT) ShowInfo() {
-	fmt.Printf("BegTime %s Xact ID %d Trans Name %s Trans SID %d\n",
+	fmt.Printf("BegTime %s Xact ID %d Trans Name %s Trans SID %x\n",
 		utils.DateTimeTostr(lop_begin.BeginTime[:]),
 		lop_begin.XactID, lop_begin.TransactionName, lop_begin.TransactionSID)
 }
