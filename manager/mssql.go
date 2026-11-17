@@ -370,6 +370,9 @@ func (PM *ProcessManager) BuildTimelines() {
 		}
 		tm := timeline.Timeline{}
 		tablePages := make(map[uint32]int32)
+
+		tableCreationDates := make(map[int32]string)
+
 		rowsByID := make(timeline.TableRows)
 		pagesByID := make(map[uint32]*page.Page)
 
@@ -378,6 +381,8 @@ func (PM *ProcessManager) BuildTimelines() {
 		PM.CorrelationEngine.CorrelateRecords(logRecords, database.PartitionIdToObjectID)
 
 		for _, table := range database.Tables {
+
+			tableCreationDates[table.ObjectId] = table.CreationDate
 
 			nofCorrelatedRecords := table.AddChangesHistory(PM.CorrelationEngine.ByObjectID,
 				database.PagesPerAllocUnitID)
@@ -416,7 +421,7 @@ func (PM *ProcessManager) BuildTimelines() {
 				correlatedRecords = append(correlatedRecords, correlatedRecord)
 			}
 		}
-		tm.AddEvents(correlatedRecords, pagesByID, tablePages, rowsByID)
+		tm.AddEvents(correlatedRecords, pagesByID, tablePages, rowsByID, tableCreationDates)
 
 		PM.Timelines[guid] = &tm
 		PM.Databases[guid] = database
