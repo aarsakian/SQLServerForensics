@@ -414,6 +414,11 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 			continue
 		}
 
+		if endRecordOffset > len(bs) {
+			mslogger.Mslogger.Warning(fmt.Sprintf("lop body end record offset exceeds buffer length %d %d", endRecordOffset, len(bs)))
+			break
+		}
+
 		switch OperationsType[record.Operation] {
 
 		case "LOP_INSERT_ROW", "LOP_DELETE_ROW", "LOP_INSERT_SPLIT",
