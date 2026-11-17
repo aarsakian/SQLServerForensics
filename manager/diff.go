@@ -91,9 +91,7 @@ func (pm *ProcessManager) CompareWithBase(targetName string) (DatabaseComparison
 }
 
 func (pm ProcessManager) ShowComparisons() {
-	if !pm.reporter.ShowComparisons {
-		return
-	}
+
 	for _, comparison := range pm.Comparisons {
 		pm.reporter.ShowComparison(comparison.BaseFile, comparison.TargetFile,
 			comparison.Added, comparison.Removed, comparison.Changed, comparison.Unchanged)
