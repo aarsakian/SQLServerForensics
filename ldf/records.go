@@ -40,6 +40,7 @@ type Record struct {
 	Lop_Commit        *LOP_COMMIT_XACT
 	Lop_Begin_CKPT    *LOP_BEGIN_CKPT
 	Lop_End_CKPT      *LOP_END_CKPT
+	Lop_Prep          *LOP_PREP_XACT
 	Generic_LOP       *Generic_LOP
 	PreviousRecord    *Record
 	NextRecord        *Record
