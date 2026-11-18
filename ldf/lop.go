@@ -8,6 +8,17 @@ import (
 	"fmt"
 )
 
+// Marks a point inside an open transaction
+// that you can later roll back to without rolling back the whole transaction.
+type LOP_MARK_SAVEPOINT struct {
+	UknownLSN  utils.LSN
+	SomeValue  uint16
+	NameLen    uint32
+	Name       []byte
+	Uknown2    [4]byte
+	SomeValue2 uint16
+}
+
 type LOP_PREP_XACT struct {
 	MasterXDESID   utils.TransactionID
 	Uknown         [14]byte
