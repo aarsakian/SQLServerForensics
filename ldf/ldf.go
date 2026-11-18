@@ -432,7 +432,7 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 				record.Lop_Insert_Delete = lop_insert_delete
 			}
 
-		case "LOP_MODIFY_ROW", "LOP_MODIFY_SPLIT":
+		case "LOP_MODIFY_ROW", "LOP_MODIFY_SPLIT", "LOP_MODIFY_COLUMN":
 
 			if record.GetContextType() == "LCX_HEAP" ||
 				record.GetContextType() == "LCX_CLUSTERED" ||
@@ -462,13 +462,18 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 			lop_end_ckpt := new(LOP_END_CKPT)
 			lop_end_ckpt.Process(bs[recordOffset:endRecordOffset])
 			record.Lop_End_CKPT = lop_end_ckpt
-		case "LOP_EXPUNGE_ROWS":
+		case "LOP_EXPUNGE_ROWS", "LOP_SET_FREE_SPACE", "LOP_SET_BITS":
 			lop_exp_row := new(Generic_LOP)
 			lop_exp_row.Process(bs[recordOffset:endRecordOffset])
 			record.Generic_LOP = lop_exp_row
+		case "LOP_PREP_XACT":
+			lop_prep_xact := new(LOP_PREP_XACT)
+			lop_prep_xact.Process(bs[recordOffset:endRecordOffset])
+			record.Lop_Prep = lop_prep_xact
 		default:
 
-			mslogger.Mslogger.Info(fmt.Sprintf("Unsupported lop operation %s data %x", OperationsType[record.Operation], bs[recordOffset:endRecordOffset]))
+			mslogger.Mslogger.Info(fmt.Sprintf("record LSN %s Unsupported lop operation %s data %x", record.CurrentLSN.ToStr(),
+				OperationsType[record.Operation], bs[recordOffset:endRecordOffset]))
 		}
 
 		logBlock.Records = append(logBlock.Records, record)
