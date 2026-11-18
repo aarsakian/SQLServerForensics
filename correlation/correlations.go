@@ -87,6 +87,8 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 		} else if record.Lop_Commit != nil {
 			cr.Timestamp = utils.DateTimeToTime(record.Lop_Commit.EndTime[:])
 			cr.XactID = record.Lop_Commit.XactID
+		} else if record.Lop_Prep != nil {
+			cr.Timestamp = utils.DateTimeToTime(record.Lop_Prep.PrepareTime[:])
 		}
 
 		ce.ByLSN[record.CurrentLSN] = cr
