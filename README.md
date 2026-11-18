@@ -14,6 +14,7 @@
 [Misc options](#misc-options)  
 ***[Examples](#examples)***  
 [Table Operations](#table-operations)  
+[Timeline](#timeline)  
 [Page Internals Inspection](#page-internals-inspection)   
 [Transaction Log internals Inspection](#transaction-log-internals-inspection)    
 [Additional Category Examples](#additional-category-examples)  
@@ -203,6 +204,9 @@ Build a binary and then run it:
 
   -showtableldf
         show table log record info (must be used with -tables)
+
+  -showtimeline
+        build and print a chronological event timeline for each processed database
 
   -walklsn string
         follow log records by LSN (values: any, backward, forward); requires -filterlop
@@ -441,6 +445,21 @@ Show table contents of table ***PersonPhone*** of database file ***AdventureWork
 Show table contents of table ***PersonPhone*** of database file ***AdventureWorks2022.mdf*** and log file ***AdventureWorks2022_log.ldf*** , ***carve*** records, correlate with log file entries ***("LOP_INSERT_ROW", "LOP_DELETE_ROW", "LOP_MODIFY_ROW")*** including carved records. 
 When a record is found in the transaction log relevant timestamps are shown. 
 >.\MSSQLParser.exe -db ..\Shared-mssql\data\AdventureWorks2022.mdf -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -processtables -tables PersonPhone -showtableldf -carve -showcontent
+
+### Timeline
+
+Build and display a timeline for a processed database:
+
+> .\MSSQLParser.exe -db ..\Shared-mssql\data\AdventureWorks2022.mdf -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -processtables -showtimeline
+
+The timeline feature requires table processing and an LDF source. It combines:
+
+- Correlated transaction-log events with timestamps
+- Table creation events derived from table metadata
+- The affected table object ID when the event belongs to a table
+- The affected data page and matching table row when location information is available
+
+Events are printed most recent first. Each event includes its timestamp and description, followed by the available correlated-record, page-header, table, and row details. Records without a timestamp are omitted.
 
 ###  Page Internals Inspection 
 
