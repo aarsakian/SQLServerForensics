@@ -432,7 +432,7 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 				record.Lop_Insert_Delete = lop_insert_delete
 			}
 
-		case "LOP_MODIFY_ROW", "LOP_MODIFY_SPLIT", "LOP_MODIFY_COLUMN":
+		case "LOP_MODIFY_ROW", "LOP_MODIFY_SPLIT", "LOP_MODIFY_COLUMN", "LOP_MODIFY_HEADER":
 
 			if record.GetContextType() == "LCX_HEAP" ||
 				record.GetContextType() == "LCX_CLUSTERED" ||
