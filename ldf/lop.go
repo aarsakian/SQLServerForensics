@@ -56,7 +56,7 @@ type LOP_END_CKPT struct {
 
 type LOP_INSERT_DELETE struct {
 	RowId                utils.RowId //0-8 locate the page
-	Unknown              [4]byte     //8-12
+	AllocUnitID          uint32      //8-12
 	PreviousPageLSN      utils.LSN   //12-22
 	Unknown2             [2]byte     //22-24
 	PartitionID          uint64      //24-32 locate the table
@@ -71,7 +71,7 @@ type LOP_INSERT_DELETE struct {
 
 type LOP_MODIFY struct {
 	RowId                utils.RowId //0-8 locate the page
-	Unknown              [4]byte     //8-12
+	AllocUnitID          uint32      //8-12  ?
 	PreviousPageLSN      utils.LSN   //12-22
 	Unknown2             [2]byte     //22-24
 	PartitionID          uint64      //24-32 locate the table
@@ -105,6 +105,14 @@ func (lop_begin_ckpt *LOP_BEGIN_CKPT) Process(bs []byte) {
 
 func (lop_end_ckpt *LOP_END_CKPT) Process(bs []byte) {
 	utils.Unmarshal(bs, lop_end_ckpt)
+}
+
+func (lop_prep_xact *LOP_PREP_XACT) Process(bs []byte) {
+	utils.Unmarshal(bs, lop_prep_xact)
+}
+
+func (lop_prep_xact LOP_PREP_XACT) ShowInfo() {
+	fmt.Printf("Prep XACT timestamp %s", utils.DateTimeTostr(lop_prep_xact.PrepareTime[:]))
 }
 
 func (lop_insert_del_mod LOP_INSERT_DELETE) ShowInfo() {
@@ -175,7 +183,7 @@ func (lop_modify *LOP_MODIFY) Process(bs []byte) error {
 		return err
 	}
 
-	mslogger.Mslogger.Info(fmt.Sprintf("processing lop insert/del rec row %d page %d",
+	mslogger.Mslogger.Info(fmt.Sprintf("processing lop insert/modify del rec row %d page %d",
 		lop_modify.RowId.SlotNumber, lop_modify.RowId.PageId))
 
 	oldValueLen := utils.ToUint16(bs[offset : offset+2])
@@ -188,7 +196,10 @@ func (lop_modify *LOP_MODIFY) Process(bs []byte) error {
 		mslogger.Mslogger.Info(msg)
 		return errors.New(msg)
 	}
+	lop_modify.RowLogContentBefore = make([]byte, oldValueLen)
 	copy(lop_modify.RowLogContentBefore, bs[offset+4:offset+4+int(oldValueLen)])
+
+	lop_modify.RowLogContentAfter = make([]byte, newValueLen)
 	copy(lop_modify.RowLogContentAfter,
 		bs[offset+4+int(oldValueLen):offset+4+int(oldValueLen)+int(newValueLen)])
 	return nil
