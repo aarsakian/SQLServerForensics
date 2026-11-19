@@ -420,6 +420,9 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 		}
 
 		switch OperationsType[record.Operation] {
+		case "LOP_COUNT_DELTA":
+			lop_count_delta := new(LOP_COUNT_DELTA)
+			lop_count_delta.Process(bs[recordOffset:endRecordOffset])
 
 		case "LOP_INSERT_ROW", "LOP_DELETE_ROW", "LOP_INSERT_SPLIT",
 			"LOP_DELETE_SPLIT":
