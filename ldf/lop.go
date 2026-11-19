@@ -65,6 +65,15 @@ type LOP_END_CKPT struct {
 	EndDBVers uint16
 }
 
+type LOP_COUNT_DELTA struct {
+	RowId           utils.RowId //0-8 locate the page
+	Uknown          uint32      //8-12  ?
+	PreviousPageLSN utils.LSN   //12-22
+	Unknown2        [2]byte     //22-24
+	PartitionID     uint64      //24-32 locate the table
+
+}
+
 type LOP_INSERT_DELETE struct {
 	RowId                utils.RowId //0-8 locate the page
 	AllocUnitID          uint32      //8-12
@@ -92,8 +101,8 @@ type LOP_MODIFY struct {
 	NumElements          uint16      //38-40 num of varlen cols
 	RowLogContentOffsets []uint16
 	DataRow              *datac.DataRow
-	RowLogContentBefore  []byte // other rowlog contents except DataRow
-	RowLogContentAfter   []byte
+	RowLogContents       [][]byte // other rowlog contents except DataRow
+
 }
 
 /*other lop types that have RowID info*/
@@ -104,6 +113,10 @@ type Generic_LOP struct {
 	PreviousPageLSN utils.LSN   //12-22
 	Unknown2        [2]byte     //22-24
 	PartitionID     uint64      //24-32 locate the table
+}
+
+func (lop_count_delta *LOP_COUNT_DELTA) Process(bs []byte) {
+	utils.Unmarshal(bs, lop_count_delta)
 }
 
 func (generic_lop *Generic_LOP) Process(bs []byte) {
@@ -196,23 +209,23 @@ func (lop_modify *LOP_MODIFY) Process(bs []byte) error {
 
 	mslogger.Mslogger.Info(fmt.Sprintf("processing lop insert/modify del rec row %d page %d",
 		lop_modify.RowId.SlotNumber, lop_modify.RowId.PageId))
+	lop_modify.RowLogContents = make([][]byte, lop_modify.NumElements)
 
-	oldValueLen := utils.ToUint16(bs[offset : offset+2])
-	newValueLen := utils.ToUint16(bs[offset+2 : offset+4])
+	startOffet := offset + 4
+	for idx, endOffset := range lop_modify.RowLogContentOffsets {
+		if startOffet+int(endOffset) > len(bs) {
+			msg := fmt.Sprintf("exceeding available length in modify lop %d with modify size %d\n",
+				startOffet+4+int(endOffset)-len(bs), lop_modify.ModifySize)
+			mslogger.Mslogger.Info(msg)
+			return errors.New(msg)
+		}
 
-	if offset+4+int(oldValueLen) > len(bs) ||
-		offset+4+int(oldValueLen)+int(newValueLen) > len(bs) {
-		msg := fmt.Sprintf("exceeding available length in modify loop %d with modify size %d\n",
-			offset+4+int(oldValueLen)-len(bs), lop_modify.ModifySize)
-		mslogger.Mslogger.Info(msg)
-		return errors.New(msg)
+		lop_modify.RowLogContents[idx] = make([]byte, endOffset)
+		copy(lop_modify.RowLogContents[idx], bs[startOffet:startOffet+int(endOffset)])
+
+		startOffet += int(endOffset)
 	}
-	lop_modify.RowLogContentBefore = make([]byte, oldValueLen)
-	copy(lop_modify.RowLogContentBefore, bs[offset+4:offset+4+int(oldValueLen)])
 
-	lop_modify.RowLogContentAfter = make([]byte, newValueLen)
-	copy(lop_modify.RowLogContentAfter,
-		bs[offset+4+int(oldValueLen):offset+4+int(oldValueLen)+int(newValueLen)])
 	return nil
 }
 
