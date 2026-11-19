@@ -106,27 +106,36 @@ func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, carved bo
 	row.Logged = true
 	row.LogDate = record.GetBeginCommitDateObj()
 	row.LSN = record.CurrentLSN
-	row.LoggedOperation += "Pending flushing, Modified at " +
+	row.LoggedOperation += " Pending flushing, Modified at " +
 		record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 
 	logBasedLinkedRow := new(Row)
 
+	logBasedLinkedRow.ColMap = row.ColMap
+
 	logBasedLinkedRow.LogDate = record.GetBeginCommitDateObj()
-	logBasedLinkedRow.Carved = true
+
 	logBasedLinkedRow.Logged = true
 
 	for _, c := range tableSchema {
-		if record.Lop_Insert_Delete != nil && c.OffsetMap[record.Lop_Insert_Delete.PartitionID] >= int16(record.Lop_Insert_Delete.OffsetInRow) {
+		if record.Lop_Modify != nil && c.OffsetMap[record.Lop_Modify.PartitionID] >= int16(record.Lop_Modify.OffsetInRow) {
 			var newcontent bytes.Buffer
 			newcontent.Grow(int(c.Size))
 
 			colData := row.ColMap[c.Name]
 			//new data from startoffset -> startoffset + modifysize
-			startOffset := int16(record.Lop_Insert_Delete.OffsetInRow) - c.OffsetMap[record.Lop_Insert_Delete.PartitionID]
-			if startOffset > 0 {
+			startOffset := int16(record.Lop_Modify.OffsetInRow) - c.OffsetMap[record.Lop_Modify.PartitionID]
+			//empty
+			if len(colData.Content) == 0 {
+				colData.Content = make([]byte, len(record.Lop_Modify.RowLogContents))
+			}
+			if startOffset >= 0 {
 				newcontent.Write(colData.Content[:startOffset]) //unchanged content
-				newcontent.Write(record.Lop_Insert_Delete.RowLogContents[0])
-				newcontent.Write(colData.Content[startOffset+int16(record.Lop_Insert_Delete.ModifySize):])
+				newcontent.Write(record.Lop_Modify.RowLogContents[1])
+
+				if startOffset+int16(record.Lop_Modify.ModifySize) < int16(len(colData.Content)) {
+					newcontent.Write(colData.Content[startOffset+int16(record.Lop_Modify.ModifySize):]) //remaining unchaged content
+				}
 
 				colData.LoggedColData = &ColData{Content: newcontent.Bytes()}
 				logBasedLinkedRow.ColMap[c.Name] = colData
