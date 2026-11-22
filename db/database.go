@@ -561,7 +561,7 @@ func (db *Database) GetLogRecords() LDF.Records {
 func (db *Database) UpdateState(minLsn utils.LSN) {
 	db.MinLSN = minLsn
 	if minLsn.IsLess(db.DbiCheckptLSN) {
-		msg := fmt.Sprintf("Database has open transactions that started after the checkpoint began minLSN %s checkpoint begin LSN %s",
+		msg := fmt.Sprintf("Database has active transactions that started after the checkpoint began minLSN %s checkpoint begin LSN %s",
 			minLsn.ToStr(), db.DbiCheckptLSN.ToStr())
 		logger.Mslogger.Warning(msg)
 		fmt.Printf("%s\n", msg)
