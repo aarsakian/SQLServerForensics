@@ -168,7 +168,7 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 		data.IsPaginated = false
 
 		linkedRowPage := ""
-		if record.LinkedRow != nil {
+		if record.LinkedRow != nil && record.LinkedRow.PageName != "" {
 			linkedRowPage = record.LinkedRow.PageName
 			h.writeLinkedRowPage(record.LinkedRow, filename)
 		}

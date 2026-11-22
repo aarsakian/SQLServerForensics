@@ -39,6 +39,13 @@ type Record struct {
 	Logged          bool
 	LoggedOperation string
 	PageInfo        []string
+	LinkedRow       *LinkedRecord
+}
+
+type LinkedRecord struct {
+	PageName string
+	Headers  []string
+	Vals     []string
 }
 type Records [][]string
 

@@ -233,6 +233,9 @@ h2 {justify-content: center; display: flex; color: #333; }
    {{end}}
     </td>
 {{end}}
+{{if .IncludeLinkedRow}}
+<td>{{if .LinkedRowPage}}<a href="{{.LinkedRowPage}}">View log-based linked row</a>{{end}}</td>
+{{end}}
 
 </tr>
 {{end}}
