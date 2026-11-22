@@ -20,18 +20,21 @@ import (
 )
 
 type HTMLExporter struct {
-	Path            string
-	SourceFilename  string
-	DatabaseName    string
-	IncludePageInfo bool
-	IncludeLogInfo  bool
-	Templates       map[string]*template.Template
+	Path             string
+	SourceFilename   string
+	DatabaseName     string
+	IncludePageInfo  bool
+	IncludeLogInfo   bool
+	IncludeLinkedRow bool
+	Templates        map[string]*template.Template
 }
 
 type rowTemplateData struct {
-	Row             utils.Record
-	IncludeLogInfo  bool
-	IncludePageInfo bool
+	Row              utils.Record
+	IncludeLogInfo   bool
+	IncludePageInfo  bool
+	IncludeLinkedRow bool
+	LinkedRowPage    string
 }
 
 type tableTemplateData struct {
@@ -164,7 +167,18 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 		// Render full HTML row
 		data.IsPaginated = false
 
-		rowTmpl := rowTemplateData{Row: record, IncludeLogInfo: h.IncludeLogInfo, IncludePageInfo: h.IncludePageInfo}
+		linkedRowPage := ""
+		if record.LinkedRow != nil {
+			linkedRowPage = record.LinkedRow.PageName
+			h.writeLinkedRowPage(record.LinkedRow, filename)
+		}
+		rowTmpl := rowTemplateData{
+			Row:              record,
+			IncludeLogInfo:   h.IncludeLogInfo,
+			IncludePageInfo:  h.IncludePageInfo,
+			IncludeLinkedRow: h.IncludeLinkedRow,
+			LinkedRowPage:    linkedRowPage,
+		}
 
 		if err := h.Templates["table"].ExecuteTemplate(file, "row", rowTmpl); err != nil {
 			log.Fatal(err)
@@ -227,6 +241,34 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 		log.Fatal(err)
 	}
 
+}
+
+func (h HTMLExporter) writeLinkedRowPage(linkedRow *utils.LinkedRecord, tableName string) {
+	filename := filepath.Join(h.Path, linkedRow.PageName)
+	file, err := os.Create(filename)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer file.Close()
+
+	data := tableTemplateData{
+		Headers:    linkedRow.Headers,
+		Name:       tableName + " log-based linked row",
+		SourceFile: h.SourceFilename,
+		Database:   h.DatabaseName,
+	}
+	if err := h.Templates["table"].ExecuteTemplate(file, "header", data); err != nil {
+		log.Fatal(err)
+	}
+	row := rowTemplateData{
+		Row: utils.Record{Vals: linkedRow.Vals, Logged: true},
+	}
+	if err := h.Templates["table"].ExecuteTemplate(file, "row", row); err != nil {
+		log.Fatal(err)
+	}
+	if err := h.Templates["table"].ExecuteTemplate(file, "footer", data); err != nil {
+		log.Fatal(err)
+	}
 }
 
 func (h HTMLExporter) WriteSchema(schema []tables.Column, filename string) {

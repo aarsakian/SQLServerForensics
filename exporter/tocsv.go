@@ -13,7 +13,9 @@ import (
 )
 
 type CSVExporter struct {
-	Path string
+	Path            string
+	IncludeLogInfo  bool
+	IncludePageInfo bool
 }
 
 func (c CSVExporter) writeHeader(headers []string, filename string) {
@@ -52,6 +54,7 @@ func (c CSVExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Recor
 	mslogger.Mslogger.Info(msg)
 
 	for record := range records {
+		record.Vals = recordValuesWithMetadata(record, c.IncludeLogInfo, c.IncludePageInfo)
 		if record.Logged {
 			loggedRecords = append(loggedRecords, record)
 		} else if record.Carved {
