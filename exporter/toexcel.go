@@ -22,11 +22,13 @@ type sheetEntry struct {
 }
 
 type XLSXExporter struct {
-	Path   string
-	zw     *zip.Writer
-	f      *os.File
-	mu     sync.Mutex
-	sheets []sheetEntry
+	Path            string
+	IncludeLogInfo  bool
+	IncludePageInfo bool
+	zw              *zip.Writer
+	f               *os.File
+	mu              sync.Mutex
+	sheets          []sheetEntry
 }
 
 var relsXML = []byte(`<?xml version="1.0" encoding="UTF-8"?>
@@ -216,9 +218,10 @@ func (xlsxExporter *XLSXExporter) WriteRecords(wg *sync.WaitGroup, records <-cha
 	ws.SheetData.Rows = append(ws.SheetData.Rows, row{R: rowIndex, Cells: cells})
 
 	for record := range records {
-		cells := make([]cell, 0, len(record.Vals))
+		values := recordValuesWithMetadata(record, xlsxExporter.IncludeLogInfo, xlsxExporter.IncludePageInfo)
+		cells := make([]cell, 0, len(values))
 		styleID := styleForRecord(record)
-		for colIndex, col := range record.Vals {
+		for colIndex, col := range values {
 			cells = append(cells, cell{
 				R: excelCellRef(rowIndex+1, colIndex+1),
 				S: styleID,
