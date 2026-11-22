@@ -199,9 +199,7 @@ func (PM *ProcessManager) ProcessDBFiles(mdffiles []string, ldffiles []string,
 		}
 
 		minLsn, _ := logdb.GetMinLSN(beginLSN)
-		if minLsn.IsLess(beginLSN) {
-			fmt.Printf("There are active transactions before the checkpoint")
-		}
+
 		keyb := append([]byte(dir), beginLSN.ToBytes()...)
 		sum := md5.Sum(keyb)
 
