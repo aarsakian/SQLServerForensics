@@ -50,12 +50,12 @@ func (exp Exporter) exportHeaders(headers []string) []string {
 	return result
 }
 
-func (exp Exporter) exportedRecordValues(record utils.Record) []string {
+func recordValuesWithMetadata(record utils.Record, includeLogInfo, includePageInfo bool) []string {
 	values := append([]string(nil), record.Vals...)
-	if exp.LogInfo {
+	if includeLogInfo {
 		values = append(values, record.LoggedOperation)
 	}
-	if exp.PageInfo {
+	if includePageInfo {
 		pageSlot := ""
 		if len(record.PageInfo) >= 2 {
 			pageSlot = record.PageInfo[0] + ":" + record.PageInfo[1]
@@ -63,21 +63,6 @@ func (exp Exporter) exportedRecordValues(record utils.Record) []string {
 		values = append(values, pageSlot)
 	}
 	return values
-}
-
-func (exp Exporter) prepareExportRecords(wg *sync.WaitGroup,
-	records <-chan utils.Record) <-chan utils.Record {
-	preparedRecords := make(chan utils.Record)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		defer close(preparedRecords)
-		for record := range records {
-			record.Vals = exp.exportedRecordValues(record)
-			preparedRecords <- record
-		}
-	}()
-	return preparedRecords
 }
 
 func exportedRowCount(table *db.Table, selectedTableRow []int) int {
@@ -256,16 +241,37 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 
 		headers := table.GetHeader(colnames)
 		headers = exp.exportHeaders(headers)
+		hasLinkedRows := false
+		if exp.Format == "html" {
+			for _, row := range table.Rows {
+				if row != nil && row.LogBasedLinkedRow != nil {
+					hasLinkedRows = true
+					break
+				}
+			}
+			if hasLinkedRows {
+				headers = append(headers, "Log-based linked row")
+			}
+		}
 
 		switch exp.Format {
 		case "html":
 			htmlExporter.Path = expPath
+			htmlExporter.IncludeLinkedRow = hasLinkedRows
 			writer = &htmlExporter
 		case "csv":
-			csvExporter := CSVExporter{Path: expPath}
+			csvExporter := CSVExporter{
+				Path:            expPath,
+				IncludeLogInfo:  exp.LogInfo,
+				IncludePageInfo: exp.PageInfo,
+			}
 			writer = csvExporter
 		case "xlsx":
-			xlsxExporter := &XLSXExporter{Path: expPath}
+			xlsxExporter := &XLSXExporter{
+				Path:            expPath,
+				IncludeLogInfo:  exp.LogInfo,
+				IncludePageInfo: exp.PageInfo,
+			}
 			xlsxExporter.InitializeXlsxTemplates(table.Name)
 			writer = xlsxExporter
 		}
@@ -274,14 +280,8 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 
 		wg.Add(1)
 		go table.GetRecords(wg, tableRows, colnames, records)
-		if exp.Format == "csv" || exp.Format == "xlsx" {
-			preparedRecords := exp.prepareExportRecords(wg, records)
-			wg.Add(1)
-			go writer.WriteRecords(wg, preparedRecords, headers, table.Name)
-		} else {
-			wg.Add(1)
-			go writer.WriteRecords(wg, records, headers, table.Name)
-		}
+		wg.Add(1)
+		go writer.WriteRecords(wg, records, headers, table.Name)
 
 		if exp.Index {
 			for _, index := range table.Indexes {
