@@ -72,7 +72,7 @@ func (row *Row) UpdateWithLogRecord(record *LDF.Record, pageFlushed bool, tableS
 
 		}
 
-	case "LOP_MODIFY_ROW", "LOP_MODIFY_COLUMN":
+	case "LOP_MODIFY_ROW":
 		if !pageFlushed {
 
 			row.MarkModified(record, tableSchma, false)
