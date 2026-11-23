@@ -139,70 +139,55 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 
 	correlatedRecords := byObjectID[table.ObjectId]
 	partitionIDToMap := make(map[partitionPageKey]*page.Page)
-	recordsByRowID := make(map[utils.RowId][]*correlation.CorrelatedRecord)
+	rowsByRowID := make(map[utils.RowId]*tables.Row)
 
 	nofCorrelatedRecords := 0
 
-	for _, record := range correlatedRecords {
-		if record.RowId != nil {
-			recordsByRowID[*record.RowId] = append(recordsByRowID[*record.RowId], record)
-		}
-
-		allocunitids := table.PartitionIdToAllocationsUnitId[record.PartitionId]
-		for _, alloc := range allocunitids {
-			pagesPerIdNode := pagesPerAllocUnitID.Lookup[alloc]
-			if pagesPerIdNode == nil {
-				msg := fmt.Sprintf("Allocation unit id %d not found in pages per allocation unit id for partition id %d and record LSN %s",
-					alloc, record.PartitionId, record.LSN.ToStr())
-				mslogger.Mslogger.Warning(msg)
-				continue
-			}
-			pageRecord, err := pagesPerIdNode.GetPage(record.RowId.PageId)
-			if err != nil {
-				continue
-			}
-			key := partitionPageKey{PartitionID: record.PartitionId, PageID: record.RowId.PageId}
-			partitionIDToMap[key] = &pageRecord
-		}
+	for _, row := range table.Rows {
+		rowsByRowID[row.RowId] = row
 	}
 
-	for _, row := range table.Rows {
+	for _, record := range correlatedRecords {
+		if record.RowId != nil {
+			rowKey := *record.RowId
+			rowKey.FileId = 0
 
-		for _, record := range recordsByRowID[row.RowId] {
+			allocunitids := table.PartitionIdToAllocationsUnitId[record.PartitionId]
+			for _, alloc := range allocunitids {
+				pagesPerIdNode := pagesPerAllocUnitID.Lookup[alloc]
+				if pagesPerIdNode == nil {
+					msg := fmt.Sprintf("Allocation unit id %d not found in pages per allocation unit id for partition id %d and record LSN %s",
+						alloc, record.PartitionId, record.LSN.ToStr())
+					mslogger.Mslogger.Warning(msg)
+					continue
+				}
+				pageRecord, err := pagesPerIdNode.GetPage(record.RowId.PageId)
+				if err != nil {
+					continue
+				}
+				key := partitionPageKey{PartitionID: record.PartitionId, PageID: record.RowId.PageId}
+				partitionIDToMap[key] = &pageRecord
+			}
+
 			if record.ObjectID != table.ObjectId {
 				mslogger.Mslogger.Info(fmt.Sprintf("Log Record %s object id %d does not match table %s", record.LSN.ToStr(), record.ObjectID, table.Name))
 				continue
 			}
-			// correlateRecord found
-			key := partitionPageKey{PartitionID: record.PartitionId, PageID: row.RowId.PageId}
+
+			key := partitionPageKey{PartitionID: record.PartitionId, PageID: record.RowId.PageId}
 			page, ok := partitionIDToMap[key]
-			//page has already been flashed record exists
 			if !ok {
 				continue
 			}
-			row.UpdateWithLogRecord(record.LogRecord,
-				page.Header.LSN.IsGreaterEqual(record.LogRecord.CurrentLSN), table.Schema)
+
+			pageFlushed := page.Header.LSN.IsGreaterEqual(record.LogRecord.CurrentLSN)
+			if row := rowsByRowID[rowKey]; row != nil {
+				row.UpdateWithLogRecord(record.LogRecord, pageFlushed, table.Schema)
+			} else {
+				table.AddLogBasedRecord(record.LogRecord, pageFlushed)
+			}
 			nofCorrelatedRecords++
 		}
-	}
-	//add records to table not existing
-
-	for _, pageId := range table.PageIDsPerType["DATA"] {
-		for _, record := range correlatedRecords {
-			// correlateRecord found
-			if record.RowId != nil {
-				key := partitionPageKey{PartitionID: record.PartitionId, PageID: pageId}
-				page, ok := partitionIDToMap[key]
-				//page has already been flashed record exists
-				if !ok {
-					continue
-				}
-				table.AddLogBasedRecord(record.LogRecord,
-					page.Header.LSN.IsGreaterEqual(record.LogRecord.CurrentLSN))
-				nofCorrelatedRecords++
-			}
-		}
-
 	}
 	return nofCorrelatedRecords
 
@@ -219,17 +204,19 @@ func (table Table) GetAllocatedPageIds() []uint32 {
 }
 
 func (table *Table) AddLogBasedRecord(record *LDF.Record, pageFlushed bool) {
-	// && !slotRecordsPerGroup.HasExpungeOperation(idx)
-	if record.GetOperationType() == "LOP_DELETE_ROW" && pageFlushed ||
-		record.GetOperationType() == "LOP_INSERT_ROW" && !pageFlushed {
-
-		table.AddRow(record, true)
-
-		//} else if record.GetOperationType() == "LOP_DELETE_ROW" && slotRecordsPerGroup.HasExpungeOperation(idx) {
-		//		table.AddPurgedRow(*record, record.Carved)
-
+	switch record.GetOperationType() {
+	case "LOP_DELETE_ROW":
+		if record.Lop_Insert_Delete != nil {
+			_ = table.AddPurgedRow(*record, true)
+		}
+	case "LOP_INSERT_ROW":
+		if !pageFlushed && record.Lop_Insert_Delete != nil {
+			table.AddRow(record, true)
+		}
+	case "LOP_MODIFY_ROW", "LOP_MODIFY_COLUMN":
+		// An existing page row is updated by UpdateWithLogRecord.
+		// A row absent from the page has no complete data to reconstruct here.
 	}
-
 }
 
 func (table *Table) addIndex(indexInfo tables.SysIdxStats, hasallocunits bool, sysallocunits []tables.SysAllocUnits) {
