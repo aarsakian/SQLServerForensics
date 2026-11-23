@@ -33,7 +33,8 @@ type Row struct {
 	Logged            bool
 	LogDate           time.Time
 	RowId             utils.RowId
-	LSN               utils.LSN
+	PageBasedLSN      utils.LSN
+	LogBasedLSN       utils.LSN
 	LogBasedLinkedRow *Row
 }
 
@@ -90,14 +91,14 @@ func (row *Row) MarkDeleted(record *LDF.Record) {
 		fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 	row.Logged = true
 	row.LogDate = record.GetBeginCommitDateObj()
-	row.LSN = record.CurrentLSN
+	row.LogBasedLSN = record.CurrentLSN
 }
 
 func (row *Row) MarkInserted(record *LDF.Record) {
 	row.Logged = true
 
 	row.LogDate = record.GetBeginCommitDateObj()
-	row.LSN = record.CurrentLSN
+	row.LogBasedLSN = record.CurrentLSN
 	row.LoggedOperation = "Inserted at  " + record.GetBeginCommitDate() +
 		fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 }
@@ -105,40 +106,42 @@ func (row *Row) MarkInserted(record *LDF.Record) {
 func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, carved bool) {
 	row.Logged = true
 	row.LogDate = record.GetBeginCommitDateObj()
-	row.LSN = record.CurrentLSN
+	row.LogBasedLSN = record.CurrentLSN
+
 	row.LoggedOperation += " Pending flushing, Modified at " +
 		record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 
 	logBasedLinkedRow := new(Row)
-
-	logBasedLinkedRow.ColMap = row.ColMap
+	logBasedLinkedRow.ColMap = make(ColMap)
 
 	logBasedLinkedRow.LogDate = record.GetBeginCommitDateObj()
-
 	logBasedLinkedRow.Logged = true
 
 	for _, c := range tableSchema {
 		if record.Lop_Modify != nil && c.OffsetMap[record.Lop_Modify.PartitionID] >= int16(record.Lop_Modify.OffsetInRow) {
-			var newcontent bytes.Buffer
-			newcontent.Grow(int(c.Size))
+			var modifiedContent bytes.Buffer
+			modifiedContent.Grow(int(c.Size))
 
-			colData := row.ColMap[c.Name]
+			originalColData := row.ColMap[c.Name]
+
 			//new data from startoffset -> startoffset + modifysize
 			startOffset := int16(record.Lop_Modify.OffsetInRow) - c.OffsetMap[record.Lop_Modify.PartitionID]
 			//empty
-			if len(colData.Content) == 0 {
-				colData.Content = make([]byte, len(record.Lop_Modify.RowLogContents))
-			}
+
 			if startOffset >= 0 {
-				newcontent.Write(colData.Content[:startOffset]) //unchanged content
-				newcontent.Write(record.Lop_Modify.RowLogContents[1])
+				modifiedContent.Write(originalColData.Content[:startOffset]) //unchanged content
+				modifiedContent.Write(record.Lop_Modify.RowLogContents[0])   //old content
 
-				if startOffset+int16(record.Lop_Modify.ModifySize) < int16(len(colData.Content)) {
-					newcontent.Write(colData.Content[startOffset+int16(record.Lop_Modify.ModifySize):]) //remaining unchaged content
+				if startOffset+int16(record.Lop_Modify.ModifySize) < int16(len(originalColData.Content)) {
+					modifiedContent.Write(originalColData.Content[startOffset+int16(record.Lop_Modify.ModifySize):]) //remaining unchaged content
 				}
+				newColData := ColData{Content: modifiedContent.Bytes()}
+				logBasedLinkedRow.ColMap[c.Name] = newColData
+				logBasedLinkedRow.RowId = record.Lop_Modify.RowId
 
-				colData.LoggedColData = &ColData{Content: newcontent.Bytes()}
-				logBasedLinkedRow.ColMap[c.Name] = colData
+				//link to the old value
+				originalColData.LoggedColData = &newColData
+				row.ColMap[c.Name] = originalColData
 
 			}
 
