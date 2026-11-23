@@ -211,7 +211,7 @@ func (lop_modify *LOP_MODIFY) Process(bs []byte) error {
 		lop_modify.RowId.SlotNumber, lop_modify.RowId.PageId))
 	lop_modify.RowLogContents = make([][]byte, lop_modify.NumElements)
 
-	startOffet := offset + 4
+	startOffet := offset
 	for idx, endOffset := range lop_modify.RowLogContentOffsets {
 		if startOffet+int(endOffset) > len(bs) {
 			msg := fmt.Sprintf("exceeding available length in modify lop %d with modify size %d\n",
