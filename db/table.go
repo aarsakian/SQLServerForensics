@@ -169,6 +169,10 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 	for _, row := range table.Rows {
 
 		for _, record := range recordsByRowID[row.RowId] {
+			if record.ObjectID != table.ObjectId {
+				mslogger.Mslogger.Info(fmt.Sprintf("Log Record %s object id %d does not match table %s", record.LSN.ToStr(), record.ObjectID, table.Name))
+				continue
+			}
 			// correlateRecord found
 			key := partitionPageKey{PartitionID: record.PartitionId, PageID: row.RowId.PageId}
 			page, ok := partitionIDToMap[key]
@@ -639,7 +643,6 @@ func (table Table) GetRecords(wg *sync.WaitGroup, selectedRows []int, colnames [
 	table.sortByColOrder()
 	for rowidx, row := range table.Rows {
 		var record utils.Record
-		var vals []string
 
 		for _, rownum := range selectedRows {
 			if rowidx+1 == rownum {
@@ -654,36 +657,49 @@ func (table Table) GetRecords(wg *sync.WaitGroup, selectedRows []int, colnames [
 			continue
 		}
 
-		for _, c := range table.Schema {
-
-			if len(colnames) == 0 {
-				colData := row.ColMap[c.Name]
-
-				vals = append(vals, c.ToString(colData.Content))
-			}
-
-			for _, colname := range colnames {
-				if colname != "" && colname != c.Name {
-					continue
-				}
-				colData := row.ColMap[c.Name]
-				if c.IsComputed && !c.IsPersisted {
-					vals = append(vals, c.Computed.Definition)
-					continue
-				}
-				vals = append(vals, c.ToString(colData.Content))
-			}
-
-		}
+		vals := table.GetVals(row, colnames)
 
 		pageInfo := []string{strconv.FormatUint(uint64(row.RowId.PageId), 10),
 			strconv.FormatUint(uint64(row.RowId.SlotNumber), 10)}
-		record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
-			LoggedOperation: row.LoggedOperation, PageInfo: pageInfo}
+
+		if row.LogBasedLinkedRow != nil {
+			loggedRecord := utils.LinkedLogRecord{Vals: table.GetVals(row.LogBasedLinkedRow, colnames)}
+			record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
+				LoggedOperation: row.LoggedOperation, PageInfo: pageInfo, LinkedLogRecord: &loggedRecord}
+		} else {
+			record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
+				LoggedOperation: row.LoggedOperation, PageInfo: pageInfo}
+		}
 
 		records <- record
 	}
 	close(records)
+}
+
+func (table Table) GetVals(row *tables.Row, colnames []string) []string {
+	var vals []string
+	for _, c := range table.Schema {
+
+		if len(colnames) == 0 {
+			colData := row.ColMap[c.Name]
+
+			vals = append(vals, c.ToString(colData.Content))
+		}
+
+		for _, colname := range colnames {
+			if colname != "" && colname != c.Name {
+				continue
+			}
+			colData := row.ColMap[c.Name]
+			if c.IsComputed && !c.IsPersisted {
+				vals = append(vals, c.Computed.Definition)
+				continue
+			}
+			vals = append(vals, c.ToString(colData.Content))
+		}
+
+	}
+	return vals
 }
 
 func (table Table) GetBlobs(wg *sync.WaitGroup, selectedRows []int, blobs chan<- utils.Blob) {
@@ -1026,6 +1042,7 @@ func (table *Table) setContentFromPage(page page.Page,
 
 		row := table.ProcessRow(datarow, lobPages, textLobPages, partitionId)
 		row.RowId = utils.RowId{PageId: pageId, SlotNumber: uint16(pageRows)}
+		row.PageBasedLSN = page.Header.LSN
 		table.Rows = append(table.Rows, &row)
 		pageRows++
 	}
