@@ -213,9 +213,6 @@ func (table *Table) AddLogBasedRecord(record *LDF.Record, pageFlushed bool) {
 		if !pageFlushed && record.Lop_Insert_Delete != nil {
 			table.AddRow(record, true)
 		}
-	case "LOP_MODIFY_ROW", "LOP_MODIFY_COLUMN":
-		// An existing page row is updated by UpdateWithLogRecord.
-		// A row absent from the page has no complete data to reconstruct here.
 	}
 }
 
