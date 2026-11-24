@@ -73,10 +73,11 @@ func (row *Row) UpdateWithLogRecord(record *LDF.Record, pageFlushed bool, tableS
 		}
 
 	case "LOP_MODIFY_ROW":
-		if !pageFlushed {
 
-			row.MarkModified(record, tableSchma, false)
-		}
+		row.MarkModified(record, tableSchma, pageFlushed, false)
+
+	case "LOP_MODIFY_COLUMN":
+		row.MarkPartialModified(record, tableSchma, pageFlushed, false)
 
 	case "LOP_DELETE_ROW":
 		if !pageFlushed {
@@ -84,6 +85,20 @@ func (row *Row) UpdateWithLogRecord(record *LDF.Record, pageFlushed bool, tableS
 		}
 	}
 
+}
+
+func (row *Row) MarkPartialModified(record *LDF.Record, tableSchema []Column,
+	pageFlushed bool, carved bool) {
+	row.Logged = true
+	row.LogDate = record.GetBeginCommitDateObj()
+	row.LogBasedLSN = record.CurrentLSN
+	if !pageFlushed {
+		row.LoggedOperation += " Pending flushing, Modified at " +
+			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
+	} else {
+		row.LoggedOperation += " Flushed, Modified at " +
+			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
+	}
 }
 
 func (row *Row) MarkDeleted(record *LDF.Record) {
@@ -103,13 +118,19 @@ func (row *Row) MarkInserted(record *LDF.Record) {
 		fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 }
 
-func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, carved bool) {
+func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, pageFlushed bool,
+	carved bool) {
 	row.Logged = true
 	row.LogDate = record.GetBeginCommitDateObj()
 	row.LogBasedLSN = record.CurrentLSN
 
-	row.LoggedOperation += " Pending flushing, Modified at " +
-		record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
+	if !pageFlushed {
+		row.LoggedOperation += " Pending flushing, Modified at " +
+			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
+	} else {
+		row.LoggedOperation += " Flushed, Modified at " +
+			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
+	}
 
 	logBasedLinkedRow := new(Row)
 	logBasedLinkedRow.ColMap = make(ColMap)
@@ -130,7 +151,11 @@ func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, carved bo
 
 			if startOffset >= 0 {
 				modifiedContent.Write(originalColData.Content[:startOffset]) //unchanged content
-				modifiedContent.Write(record.Lop_Modify.RowLogContents[0])   //old content
+				if !pageFlushed {
+					modifiedContent.Write(record.Lop_Modify.RowLogContents[1]) //new content since it is not flushed yet
+				} else {
+					modifiedContent.Write(record.Lop_Modify.RowLogContents[0]) //old content since it is flushed already
+				}
 
 				if startOffset+int16(record.Lop_Modify.ModifySize) < int16(len(originalColData.Content)) {
 					modifiedContent.Write(originalColData.Content[startOffset+int16(record.Lop_Modify.ModifySize):]) //remaining unchaged content
