@@ -202,7 +202,7 @@ func (record *Record) UpdateActiveStatus(minLSN utils.LSN) {
 	if record.HasGreaterEqualLSN(minLSN) {
 		record.IsActive = true
 	} else { // only when asked for carve
-		record.IsActive = true
+		record.IsActive = false
 	}
 }
 
