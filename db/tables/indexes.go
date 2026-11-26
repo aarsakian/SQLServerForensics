@@ -140,7 +140,7 @@ func (index *Index) Populate(indexPages page.PagesPerId[uint32]) []uint32 {
 				pages.Pages[0].IndexRows[idx].NoNLeaf = indexNonLeaf
 			}
 
-			rows = append(rows, Row{ColMap: cmap})
+			rows = append(rows, Row{ColMap: cmap, LSN: pages.Pages[0].Header.LSN})
 		}
 
 	}
