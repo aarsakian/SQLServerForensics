@@ -37,7 +37,7 @@ func (e Event) Show() {
 	}
 	if e.Row != nil {
 		fmt.Printf("Row %s: operation %q, LSN %s, logged %t, carved %t\n",
-			e.Row.RowId.ToStr(), e.Row.LoggedOperation, e.Row.LogBasedLSN.ToStr(),
+			e.Row.RowId.ToStr(), e.Row.LoggedOperation, e.Row.LSN.ToStr(),
 			e.Row.Logged, e.Row.Carved)
 	}
 }
