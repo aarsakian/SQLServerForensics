@@ -2,6 +2,7 @@ package tables
 
 import (
 	"MSSQLParser/data"
+
 	"MSSQLParser/logger"
 
 	LDF "MSSQLParser/ldf"
@@ -27,15 +28,15 @@ type Computed struct {
 type ColMap map[string]ColData //name->coldata
 
 type Row struct {
-	ColMap            ColMap
-	LoggedOperation   string
-	Carved            bool
-	Logged            bool
-	LogDate           time.Time
-	RowId             utils.RowId
-	PageBasedLSN      utils.LSN
-	LogBasedLSN       utils.LSN
-	LogBasedLinkedRow *Row
+	ColMap          ColMap
+	LoggedOperation string
+	Carved          bool
+	Logged          bool
+	LogDate         time.Time
+	RowId           utils.RowId
+	LSN             utils.LSN
+	PrevRow         *Row
+	ForwardRow      *Row
 }
 
 type Column struct {
@@ -62,81 +63,107 @@ type Column struct {
 	Computed     *Computed
 }
 
-func (row *Row) UpdateWithLogRecord(record *LDF.Record, pageFlushed bool, tableSchma []Column) {
+func (row *Row) AddLogBasedRow(record *LDF.Record) {
 
-	row.LoggedOperation = record.GetOperationType()
-	switch row.LoggedOperation {
-	case "LOP_INSERT_ROW":
-		if pageFlushed {
-			row.MarkInserted(record)
+	logBasedLinkedRow := Row{LogDate: record.GetBeginCommitDateObj(), Logged: true, LSN: record.CurrentLSN,
+		RowId: row.RowId, LoggedOperation: record.GetOperationTypeDescription(), Carved: false}
 
-		}
+	row.UpdateLinkedList(&logBasedLinkedRow)
+
+}
+
+func (row *Row) UpdateRowDataWithLogRecord(record *LDF.Record, tableSchema []Column) {
+	switch record.GetOperationType() {
+	case "LOP_INSERT_ROW", "LOP_DELETE_ROW":
+		row.AddRow(record, tableSchema)
 
 	case "LOP_MODIFY_ROW":
 
-		row.MarkModified(record, tableSchma, pageFlushed, false)
+		row.MarkModified(record, tableSchema, false)
 
 	case "LOP_MODIFY_COLUMN":
-		row.MarkPartialModified(record, tableSchma, pageFlushed, false)
+		row.MarkPartialModified(record, tableSchema, false)
 
-	case "LOP_DELETE_ROW":
-		if !pageFlushed {
-			row.MarkDeleted(record)
+	}
+}
+
+func (row *Row) AddRow(record *LDF.Record, tableSchema []Column) {
+	lobPages := page.PagesPerId[uint32]{}
+	textLobPages := page.PagesPerId[uint32]{}
+	colMap := make(ColMap)
+
+	for _, col := range tableSchema {
+		if record.Lop_Insert_Delete.DataRow == nil {
+			lsn := record.CurrentLSN.ToStr()
+			msg := fmt.Sprintf("Lop Insert Record missing DataRow %s", lsn)
+			mslogger.Mslogger.Warning(msg)
+			continue
 		}
+
+		colval, e := col.AddContent(*record.Lop_Insert_Delete.DataRow, lobPages, textLobPages, record.Lop_Insert_Delete.PartitionID)
+		if e == nil {
+			colMap[col.Name] = ColData{Content: colval}
+		}
+		row.Logged = true
+
 	}
+
+	row.UpdateWithLoggedContent(colMap, record)
 
 }
 
-func (row *Row) MarkPartialModified(record *LDF.Record, tableSchema []Column,
-	pageFlushed bool, carved bool) {
-	row.Logged = true
-	row.LogDate = record.GetBeginCommitDateObj()
-	row.LogBasedLSN = record.CurrentLSN
-	if !pageFlushed {
+func (row *Row) UpdateWithLoggedContent(colMap ColMap, record *LDF.Record) {
+	if row.LSN.Equals(record.CurrentLSN) {
+		row.LoggedOperation += fmt.Sprintf("Inserted at %s commited at %s", record.GetBeginCommitDate(), record.GetEndCommitDate())
+		row.ColMap = colMap
+		return
+	} else if row.LSN.IsLess(record.CurrentLSN) {
+		for row.ForwardRow != nil {
+			if row.ForwardRow.LSN.IsGreaterEqual(record.CurrentLSN) {
+				row.ForwardRow.LoggedOperation += fmt.Sprintf(" Inserted at %s commited at %s", record.GetBeginCommitDate(), record.GetEndCommitDate())
+				row.ForwardRow.ColMap = colMap
+				return
+			}
+			row = row.ForwardRow
+
+		}
+	} else {
+		for row.PrevRow != nil {
+			if row.PrevRow.LSN.IsLess(record.CurrentLSN) || row.PrevRow.LSN.Equals(record.CurrentLSN) {
+				row.PrevRow.LoggedOperation += fmt.Sprintf(" Inserted at %s commited at %s", record.GetBeginCommitDate(), record.GetEndCommitDate())
+				row.PrevRow.ColMap = colMap
+				return
+			}
+
+			row = row.PrevRow
+		}
+
+	}
+}
+
+func (row *Row) MarkPartialModified(record *LDF.Record, tableSchema []Column, carved bool) {
+
+	row.LSN = record.CurrentLSN
+	if row.LSN.IsLess(record.CurrentLSN) {
 		row.LoggedOperation += " Pending flushing, Modified at " +
 			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 	} else {
 		row.LoggedOperation += " Flushed, Modified at " +
 			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 	}
+	row.Logged = true
 }
 
-func (row *Row) MarkDeleted(record *LDF.Record) {
-	row.LoggedOperation = "Deleted at  " + record.GetBeginCommitDate() +
-		fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
-	row.Logged = true
-	row.LogDate = record.GetBeginCommitDateObj()
-	row.LogBasedLSN = record.CurrentLSN
-}
+func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, carved bool) {
 
-func (row *Row) MarkInserted(record *LDF.Record) {
-	row.Logged = true
-
-	row.LogDate = record.GetBeginCommitDateObj()
-	row.LogBasedLSN = record.CurrentLSN
-	row.LoggedOperation = "Inserted at  " + record.GetBeginCommitDate() +
-		fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
-}
-
-func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, pageFlushed bool,
-	carved bool) {
-	row.Logged = true
-	row.LogDate = record.GetBeginCommitDateObj()
-	row.LogBasedLSN = record.CurrentLSN
-
-	if !pageFlushed {
+	if row.LSN.IsLess(record.CurrentLSN) {
 		row.LoggedOperation += " Pending flushing, Modified at " +
 			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 	} else {
 		row.LoggedOperation += " Flushed, Modified at " +
 			record.GetBeginCommitDate() + fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 	}
-
-	logBasedLinkedRow := new(Row)
-	logBasedLinkedRow.ColMap = make(ColMap)
-
-	logBasedLinkedRow.LogDate = record.GetBeginCommitDateObj()
-	logBasedLinkedRow.Logged = true
+	colMap := make(ColMap)
 
 	for _, c := range tableSchema {
 		if record.Lop_Modify != nil && c.OffsetMap[record.Lop_Modify.PartitionID] >= int16(record.Lop_Modify.OffsetInRow) {
@@ -151,7 +178,7 @@ func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, pageFlush
 
 			if startOffset >= 0 {
 				modifiedContent.Write(originalColData.Content[:startOffset]) //unchanged content
-				if !pageFlushed {
+				if row.LSN.IsLess(record.CurrentLSN) {
 					modifiedContent.Write(record.Lop_Modify.RowLogContents[1]) //new content since it is not flushed yet
 				} else {
 					modifiedContent.Write(record.Lop_Modify.RowLogContents[0]) //old content since it is flushed already
@@ -161,21 +188,50 @@ func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, pageFlush
 					modifiedContent.Write(originalColData.Content[startOffset+int16(record.Lop_Modify.ModifySize):]) //remaining unchaged content
 				}
 				newColData := ColData{Content: modifiedContent.Bytes()}
-				logBasedLinkedRow.ColMap[c.Name] = newColData
-				logBasedLinkedRow.RowId = record.Lop_Modify.RowId
+				//logBasedLinkedRow.ColMap[c.Name] = newColData
 
 				//link to the old value
 				originalColData.LoggedColData = &newColData
-				row.ColMap[c.Name] = originalColData
+				colMap[c.Name] = originalColData
 
 			}
 
 			break
 		}
 	}
+	row.Logged = true
+	row.UpdateWithLoggedContent(colMap, record)
 
-	row.LogBasedLinkedRow = logBasedLinkedRow
+}
 
+func (row *Row) UpdateLinkedList(newRow *Row) {
+	head := row
+	for head.PrevRow != nil {
+		head = head.PrevRow
+	}
+
+	for current := head; current != nil; current = current.ForwardRow {
+		if current.LSN.Equals(newRow.LSN) {
+			return
+		}
+		if !current.LSN.IsLess(newRow.LSN) {
+			previous := current.PrevRow
+			newRow.PrevRow = previous
+			newRow.ForwardRow = current
+			current.PrevRow = newRow
+			if previous != nil {
+				previous.ForwardRow = newRow
+			}
+			return
+		}
+	}
+
+	tail := head
+	for tail.ForwardRow != nil {
+		tail = tail.ForwardRow
+	}
+	tail.ForwardRow = newRow
+	newRow.PrevRow = tail
 }
 
 func (c Column) Print(data []byte) {
