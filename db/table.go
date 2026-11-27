@@ -181,11 +181,8 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 
 			if row := rowsByRowID[rowKey]; row != nil {
 
-				if row.LSN.Equals(record.LogRecord.CurrentLSN) {
-					row.LoggedOperation = record.LogRecord.GetOperationTypeDescription()
-					row.LogDate = record.LogRecord.GetBeginCommitDateObj()
-					row.Logged = true
-				} else {
+				if !row.LSN.Equals(record.LogRecord.CurrentLSN) {
+
 					row.AddLogBasedRow(record.LogRecord)
 				}
 
@@ -205,9 +202,7 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 			rowKey.FileId = 0
 
 			if row := rowsByRowID[rowKey]; row != nil {
-				if row.LSN.Equals(record.LogRecord.CurrentLSN) {
-					continue
-				}
+
 				row.UpdateRowDataWithLogRecord(record.LogRecord, table.Schema)
 			}
 		}
