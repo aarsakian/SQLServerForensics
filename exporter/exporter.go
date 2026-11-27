@@ -244,7 +244,7 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 		hasLinkedRows := false
 		if exp.Format == "html" {
 			for _, row := range table.Rows {
-				if row != nil && row.LogBasedLinkedRow != nil {
+				if row != nil && (row.PrevRow != nil || row.ForwardRow != nil) {
 					hasLinkedRows = true
 					break
 				}
