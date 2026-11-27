@@ -148,6 +148,10 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 	}
 
 	for _, record := range correlatedRecords {
+		if record.ObjectID != table.ObjectId {
+			continue
+		}
+
 		if record.RowId != nil {
 			rowKey := *record.RowId
 			rowKey.FileId = 0
@@ -169,26 +173,47 @@ func (table *Table) AddChangesHistory(byObjectID map[int32][]*correlation.Correl
 				partitionIDToMap[key] = &pageRecord
 			}
 
-			if record.ObjectID != table.ObjectId {
-				mslogger.Mslogger.Info(fmt.Sprintf("Log Record %s object id %d does not match table %s", record.LSN.ToStr(), record.ObjectID, table.Name))
-				continue
-			}
-
 			key := partitionPageKey{PartitionID: record.PartitionId, PageID: record.RowId.PageId}
 			page, ok := partitionIDToMap[key]
 			if !ok {
 				continue
 			}
 
-			pageFlushed := page.Header.LSN.IsGreaterEqual(record.LogRecord.CurrentLSN)
 			if row := rowsByRowID[rowKey]; row != nil {
-				row.UpdateWithLogRecord(record.LogRecord, pageFlushed, table.Schema)
+
+				if row.LSN.Equals(record.LogRecord.CurrentLSN) {
+					row.LoggedOperation = record.LogRecord.GetOperationTypeDescription()
+					row.LogDate = record.LogRecord.GetBeginCommitDateObj()
+					row.Logged = true
+				} else {
+					row.AddLogBasedRow(record.LogRecord)
+				}
+
 			} else {
-				table.AddLogBasedRecord(record.LogRecord, pageFlushed)
+				//not existing row add to table
+				table.AddLogBasedRow(record.LogRecord, page.Header.LSN)
 			}
 			nofCorrelatedRecords++
 		}
 	}
+
+	//second pass to update existing rows with log records
+	for _, record := range correlatedRecords {
+
+		if record.RowId != nil {
+			rowKey := *record.RowId
+			rowKey.FileId = 0
+
+			if row := rowsByRowID[rowKey]; row != nil {
+				if row.LSN.Equals(record.LogRecord.CurrentLSN) {
+					continue
+				}
+				row.UpdateRowDataWithLogRecord(record.LogRecord, table.Schema)
+			}
+		}
+
+	}
+
 	return nofCorrelatedRecords
 
 }
@@ -203,17 +228,17 @@ func (table Table) GetAllocatedPageIds() []uint32 {
 	return allocatedPages
 }
 
-func (table *Table) AddLogBasedRecord(record *LDF.Record, pageFlushed bool) {
+func (table *Table) AddLogBasedRow(record *LDF.Record, lsn utils.LSN) {
+
 	switch record.GetOperationType() {
 	case "LOP_DELETE_ROW":
-		if record.Lop_Insert_Delete != nil {
-			_ = table.AddPurgedRow(*record, true)
-		}
+		_ = table.AddPurgedRow(*record, true, lsn)
+
 	case "LOP_INSERT_ROW":
-		if !pageFlushed && record.Lop_Insert_Delete != nil {
-			table.AddRow(record, true)
-		}
+		table.AddRow(record, true)
+
 	}
+
 }
 
 func (table *Table) addIndex(indexInfo tables.SysIdxStats, hasallocunits bool, sysallocunits []tables.SysAllocUnits) {
@@ -321,11 +346,13 @@ func (table *Table) AddRow(record *LDF.Record, carved bool) {
 	loggedOperation += record.GetBeginCommitDate()
 	loggedOperation += fmt.Sprintf(" commited at %s", record.GetEndCommitDate())
 
-	table.Rows = append(table.Rows, &tables.Row{ColMap: colMap, LoggedOperation: loggedOperation,
-		LogDate: record.GetBeginCommitDateObj(), Carved: carved, Logged: true})
+	table.Rows = append(table.Rows, &tables.Row{ColMap: colMap,
+		LoggedOperation: loggedOperation,
+		RowId:           record.Lop_Insert_Delete.RowId,
+		LogDate:         record.GetBeginCommitDateObj(), Carved: carved, Logged: true})
 }
 
-func (table *Table) AddPurgedRow(record LDF.Record, carved bool) error {
+func (table *Table) AddPurgedRow(record LDF.Record, carved bool, lsn utils.LSN) error {
 	foundRowMatch := false
 
 	loggedOperation := "Deleted at " + record.GetBeginCommitDate() +
@@ -339,7 +366,7 @@ func (table *Table) AddPurgedRow(record LDF.Record, carved bool) error {
 
 	}
 	row := table.ProcessRow(*record.Lop_Insert_Delete.DataRow,
-		page.PagesPerId[uint32]{}, page.PagesPerId[uint32]{}, record.Lop_Insert_Delete.PartitionID)
+		page.PagesPerId[uint32]{}, page.PagesPerId[uint32]{}, record.Lop_Insert_Delete.PartitionID, lsn)
 
 	//before adding a purged row check if the same row was carved
 	for rowid, existingRow := range table.Rows {
@@ -358,7 +385,7 @@ func (table *Table) AddPurgedRow(record LDF.Record, carved bool) error {
 	}
 
 	if !foundRowMatch {
-
+		row.RowId = record.Lop_Insert_Delete.RowId
 		row.Carved = carved
 		row.Logged = true
 		row.LoggedOperation = loggedOperation
@@ -646,14 +673,24 @@ func (table Table) GetRecords(wg *sync.WaitGroup, selectedRows []int, colnames [
 		pageInfo := []string{strconv.FormatUint(uint64(row.RowId.PageId), 10),
 			strconv.FormatUint(uint64(row.RowId.SlotNumber), 10)}
 
-		if row.LogBasedLinkedRow != nil {
-			loggedRecord := utils.LinkedLogRecord{Vals: table.GetVals(row.LogBasedLinkedRow, colnames)}
-			record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
-				LoggedOperation: row.LoggedOperation, PageInfo: pageInfo, LinkedLogRecord: &loggedRecord}
-		} else {
-			record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
-				LoggedOperation: row.LoggedOperation, PageInfo: pageInfo}
+		var loggedRecords []utils.LinkedLogRecord
+		for linkedRow := row.PrevRow; linkedRow != nil; linkedRow = linkedRow.PrevRow {
+			loggedRecords = append(loggedRecords, utils.LinkedLogRecord{Vals: table.GetVals(linkedRow, colnames),
+				LSN: linkedRow.LSN})
 		}
+		for linkedRow := row.ForwardRow; linkedRow != nil; linkedRow = linkedRow.ForwardRow {
+			loggedRecords = append(loggedRecords, utils.LinkedLogRecord{Vals: table.GetVals(linkedRow, colnames),
+				LSN: linkedRow.LSN})
+		}
+
+		slices.SortFunc(loggedRecords, func(first, second utils.LinkedLogRecord) int {
+			return cmp.Or(cmp.Compare(first.LSN.P1, second.LSN.P1),
+				cmp.Compare(first.LSN.P2, second.LSN.P2),
+				cmp.Compare(first.LSN.P3, second.LSN.P3))
+		})
+
+		record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
+			LoggedOperation: row.LoggedOperation, PageInfo: pageInfo, LinkedLogRecords: loggedRecords}
 
 		records <- record
 	}
@@ -1024,9 +1061,9 @@ func (table *Table) setContentFromPage(page page.Page,
 
 		}
 
-		row := table.ProcessRow(datarow, lobPages, textLobPages, partitionId)
+		row := table.ProcessRow(datarow, lobPages, textLobPages, partitionId, page.Header.LSN)
 		row.RowId = utils.RowId{PageId: pageId, SlotNumber: uint16(pageRows)}
-		row.PageBasedLSN = page.Header.LSN
+
 		table.Rows = append(table.Rows, &row)
 		pageRows++
 	}
@@ -1034,7 +1071,8 @@ func (table *Table) setContentFromPage(page page.Page,
 }
 
 func (table Table) ProcessRow(datarow data.DataRow,
-	lobPages page.PagesPerId[uint32], textLobPages page.PagesPerId[uint32], partitionId uint64) tables.Row {
+	lobPages page.PagesPerId[uint32], textLobPages page.PagesPerId[uint32],
+	partitionId uint64, lsn utils.LSN) tables.Row {
 
 	colMap := make(tables.ColMap)
 	nofCols := len(table.Schema)
@@ -1071,5 +1109,5 @@ func (table Table) ProcessRow(datarow data.DataRow,
 		}
 
 	}
-	return tables.Row{ColMap: colMap, Carved: datarow.Carved, Logged: false}
+	return tables.Row{ColMap: colMap, Carved: datarow.Carved, Logged: false, LSN: lsn}
 }
