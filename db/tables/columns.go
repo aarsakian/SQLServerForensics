@@ -73,6 +73,10 @@ func (row *Row) AddLogBasedRow(record *LDF.Record) {
 }
 
 func (row *Row) UpdateRowDataWithLogRecord(record *LDF.Record, tableSchema []Column) {
+	row.LoggedOperation = record.GetOperationTypeDescription()
+	row.LogDate = record.GetBeginCommitDateObj()
+	row.Logged = true
+
 	switch record.GetOperationType() {
 	case "LOP_INSERT_ROW", "LOP_DELETE_ROW":
 		row.AddRow(record, tableSchema)
