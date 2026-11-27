@@ -34,18 +34,17 @@ var LeapYear = []int{0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335, 366}
 var Year = []int{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365}
 
 type Record struct {
-	Vals            []string
-	Carved          bool
-	Logged          bool
-	LoggedOperation string
-	PageInfo        []string
-	LinkedRow       *LinkedRecord
+	Vals             []string
+	Carved           bool
+	Logged           bool
+	LoggedOperation  string
+	PageInfo         []string
+	LinkedLogRecords []LinkedLogRecord
 }
 
-type LinkedRecord struct {
-	PageName string
-	Headers  []string
-	Vals     []string
+type LinkedLogRecord struct {
+	Vals []string
+	LSN  LSN
 }
 type Records [][]string
 
