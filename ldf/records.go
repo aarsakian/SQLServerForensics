@@ -30,8 +30,8 @@ type RecordPrefix struct {
 // and a record to close the xact, usually LOP_COMMIT_XACT.
 type Record struct {
 	PreviousLSN       utils.LSN           //0-10
-	TransactionID     utils.TransactionID //10-16
-	Flag              uint16              //16-18
+	Flag              uint16              //10-12
+	TransactionID     utils.TransactionID //12-18
 	Operation         uint8               //what type of data is stored 19
 	Context           uint8               //20
 	Lop_Insert_Delete *LOP_INSERT_DELETE
