@@ -670,12 +670,14 @@ func (table Table) GetRecords(wg *sync.WaitGroup, selectedRows []int, colnames [
 
 		var loggedRecords []utils.LinkedLogRecord
 		for linkedRow := row.PrevRow; linkedRow != nil; linkedRow = linkedRow.PrevRow {
-			loggedRecords = append(loggedRecords, utils.LinkedLogRecord{Vals: table.GetVals(linkedRow, colnames),
-				LSN: linkedRow.LSN})
+			loggedRecords = append(loggedRecords, utils.LinkedLogRecord{Vals: table.GetVals(linkedRow, nil),
+				LoggedOperation: linkedRow.LoggedOperation,
+				LSN:             linkedRow.LSN})
 		}
 		for linkedRow := row.ForwardRow; linkedRow != nil; linkedRow = linkedRow.ForwardRow {
-			loggedRecords = append(loggedRecords, utils.LinkedLogRecord{Vals: table.GetVals(linkedRow, colnames),
-				LSN: linkedRow.LSN})
+			loggedRecords = append(loggedRecords, utils.LinkedLogRecord{Vals: table.GetVals(linkedRow, nil),
+				LoggedOperation: linkedRow.LoggedOperation,
+				LSN:             linkedRow.LSN})
 		}
 
 		slices.SortFunc(loggedRecords, func(first, second utils.LinkedLogRecord) int {
