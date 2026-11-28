@@ -35,6 +35,7 @@ var Year = []int{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365}
 
 type Record struct {
 	Vals             []string
+	LoggedCellData   []LoggedCellData
 	Carved           bool
 	Logged           bool
 	LoggedOperation  string
@@ -42,9 +43,15 @@ type Record struct {
 	LinkedLogRecords []LinkedLogRecord
 }
 
+type LoggedCellData struct {
+	Value    string
+	HasValue bool
+}
+
 type LinkedLogRecord struct {
-	Vals []string
-	LSN  LSN
+	Vals            []string
+	LoggedOperation string
+	LSN             LSN
 }
 type Records [][]string
 
