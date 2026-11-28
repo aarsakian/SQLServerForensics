@@ -664,6 +664,7 @@ func (table Table) GetRecords(wg *sync.WaitGroup, selectedRows []int, colnames [
 		}
 
 		vals := table.GetVals(row, colnames)
+		loggedCellData := table.GetLoggedCellData(row, colnames)
 
 		pageInfo := []string{strconv.FormatUint(uint64(row.RowId.PageId), 10),
 			strconv.FormatUint(uint64(row.RowId.SlotNumber), 10)}
@@ -687,7 +688,8 @@ func (table Table) GetRecords(wg *sync.WaitGroup, selectedRows []int, colnames [
 		})
 
 		record = utils.Record{Vals: vals, Carved: row.Carved, Logged: row.Logged,
-			LoggedOperation: row.LoggedOperation, PageInfo: pageInfo, LinkedLogRecords: loggedRecords}
+			LoggedCellData: loggedCellData, LoggedOperation: row.LoggedOperation,
+			PageInfo: pageInfo, LinkedLogRecords: loggedRecords}
 
 		records <- record
 	}
@@ -718,6 +720,34 @@ func (table Table) GetVals(row *tables.Row, colnames []string) []string {
 
 	}
 	return vals
+}
+
+func (table Table) GetLoggedCellData(row *tables.Row, colnames []string) []utils.LoggedCellData {
+	var loggedCellData []utils.LoggedCellData
+	appendColumnData := func(column tables.Column) {
+		colData := row.ColMap[column.Name]
+		if colData.LoggedColData == nil {
+			loggedCellData = append(loggedCellData, utils.LoggedCellData{})
+			return
+		}
+		loggedCellData = append(loggedCellData, utils.LoggedCellData{
+			Value:    column.ToString(colData.LoggedColData.Content),
+			HasValue: true,
+		})
+	}
+
+	for _, column := range table.Schema {
+		if len(colnames) == 0 {
+			appendColumnData(column)
+		}
+		for _, colname := range colnames {
+			if colname != "" && colname != column.Name {
+				continue
+			}
+			appendColumnData(column)
+		}
+	}
+	return loggedCellData
 }
 
 func (table Table) GetBlobs(wg *sync.WaitGroup, selectedRows []int, blobs chan<- utils.Blob) {
