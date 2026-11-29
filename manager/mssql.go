@@ -6,6 +6,7 @@ import (
 	"MSSQLParser/db"
 
 	"MSSQLParser/exporter"
+	LDF "MSSQLParser/ldf"
 	"MSSQLParser/logger"
 	mslogger "MSSQLParser/logger"
 	"MSSQLParser/page"
@@ -34,6 +35,12 @@ type ProcessManager struct {
 	BroadcastService   channels.BroadcastServer
 	CorrelationEngine  correlation.CorrelationEngine
 	Timelines          map[string]*timeline.Timeline
+	logFiles           []processedLogFile
+}
+
+type processedLogFile struct {
+	sourceFile string
+	records    LDF.Records
 }
 
 type TableProcessorConfiguration struct {
@@ -147,6 +154,7 @@ func (PM *ProcessManager) ProcessDBFiles(mdffiles []string, ldffiles []string,
 	processedPages := 0
 	// ensure one to one match
 	PM.Databases = make(map[string]db.Database)
+	PM.logFiles = nil
 	for _, inputFile := range mdffiles {
 
 		database := db.Database{Fname: inputFile}
@@ -190,6 +198,12 @@ func (PM *ProcessManager) ProcessDBFiles(mdffiles []string, ldffiles []string,
 		} else {
 			fmt.Printf("processed %d log records from ldf file %s \n", ldfRecordsProcessed, inputFile)
 
+		}
+		if PM.Exporter.IncludeLogRecords {
+			PM.logFiles = append(PM.logFiles, processedLogFile{
+				sourceFile: inputFile,
+				records:    logdb.GetRecords(),
+			})
 		}
 
 		beginLSN, _, err2 := logdb.GetDbiCheckptLSNRange()
@@ -344,6 +358,10 @@ func (PM ProcessManager) ExportTables(selectedTableRows []int) {
 	}
 
 	for _, database := range PM.Databases {
+		if len(database.Tables) == 0 {
+			continue
+		}
+
 		tablesCH := make(chan *db.Table, len(database.Tables))
 		for _, table := range database.Tables {
 			tablesCH <- table
@@ -359,6 +377,25 @@ func (PM ProcessManager) ExportTables(selectedTableRows []int) {
 			dbFolderName, sourceFilename, databaseFolder, database.Name, tablesCH)
 		wg.Wait()
 	}
+
+}
+
+func (PM ProcessManager) ExportLogRecords() error {
+	if !PM.Exporter.IncludeLogRecords {
+		return nil
+	}
+	if PM.Exporter.Path == "" {
+		return fmt.Errorf("log-record export requires an export path")
+	}
+	if len(PM.logFiles) == 0 {
+		return fmt.Errorf("no LDF records were processed for export")
+	}
+	for _, logFile := range PM.logFiles {
+		if err := PM.Exporter.ExportLogRecords(logFile.sourceFile, logFile.records); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (PM *ProcessManager) BuildTimelines() {
