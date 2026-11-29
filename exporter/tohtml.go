@@ -26,6 +26,7 @@ type HTMLExporter struct {
 	IncludePageInfo  bool
 	IncludeLogInfo   bool
 	IncludeLinkedRow bool
+	LinkedRowHeaders []string
 	Templates        map[string]*template.Template
 }
 
@@ -168,9 +169,12 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 		data.IsPaginated = false
 
 		linkedRowPage := ""
-		if record.LinkedRow != nil && record.LinkedRow.PageName != "" {
-			linkedRowPage = record.LinkedRow.PageName
-			h.writeLinkedRowPage(record.LinkedRow, filename)
+		if len(record.LinkedLogRecords) > 0 {
+			if len(record.PageInfo) != 2 {
+				log.Fatal("linked row is missing page ID or slot ID")
+			}
+			linkedRowPage = fmt.Sprintf("%s_%s_logged.html", record.PageInfo[0], record.PageInfo[1])
+			h.writeLinkedRowPage(headers, record.LinkedLogRecords, filename, linkedRowPage)
 		}
 		rowTmpl := rowTemplateData{
 			Row:              record,
@@ -243,8 +247,8 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 
 }
 
-func (h HTMLExporter) writeLinkedRowPage(linkedRow *utils.LinkedRecord, tableName string) {
-	filename := filepath.Join(h.Path, linkedRow.PageName)
+func (h HTMLExporter) writeLinkedRowPage(headers []string, linkedRows []utils.LinkedLogRecord, tableName string, pageName string) {
+	filename := filepath.Join(h.Path, pageName)
 	file, err := os.Create(filename)
 	if err != nil {
 		log.Fatal(err)
@@ -252,20 +256,38 @@ func (h HTMLExporter) writeLinkedRowPage(linkedRow *utils.LinkedRecord, tableNam
 	defer file.Close()
 
 	data := tableTemplateData{
-		Headers:    linkedRow.Headers,
+		Headers:    append(append([]string(nil), h.LinkedRowHeaders...), "LSN"),
 		Name:       tableName + " log-based linked row",
 		SourceFile: h.SourceFilename,
 		Database:   h.DatabaseName,
 	}
+	if len(h.LinkedRowHeaders) == 0 {
+		data.Headers = append(append([]string(nil), headers...), "LSN")
+	}
 	if err := h.Templates["table"].ExecuteTemplate(file, "header", data); err != nil {
 		log.Fatal(err)
 	}
-	row := rowTemplateData{
-		Row: utils.Record{Vals: linkedRow.Vals, Logged: true},
+
+	for _, linkedRow := range linkedRows {
+		values := make([]string, 0, len(linkedRow.Vals)+1)
+		values = append(values, linkedRow.Vals...)
+		if h.IncludeLogInfo {
+			values = append(values, linkedRow.LoggedOperation)
+		}
+		values = append(values, linkedRow.LSN.ToStr())
+
+		rowTmpl := rowTemplateData{
+			Row:              utils.Record{Vals: values, Logged: true},
+			IncludeLogInfo:   false,
+			IncludePageInfo:  false,
+			IncludeLinkedRow: false,
+		}
+
+		if err := h.Templates["table"].ExecuteTemplate(file, "row", rowTmpl); err != nil {
+			log.Fatal(err)
+		}
 	}
-	if err := h.Templates["table"].ExecuteTemplate(file, "row", row); err != nil {
-		log.Fatal(err)
-	}
+
 	if err := h.Templates["table"].ExecuteTemplate(file, "footer", data); err != nil {
 		log.Fatal(err)
 	}
