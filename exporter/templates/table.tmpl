@@ -29,6 +29,7 @@ th[data-sort-direction="desc"]::after { content: " ▼"; }
 tr:nth-child(even) { background-color: #fafafa; }
 tr[data-is-carved="true"] td { background-color: #ffd6d6; }
 tr[data-is-logged="true"] td { background-color: #fff6bf; }
+tr td.has-logged-col-data { background-color: #dbeafe; }
 h2 {justify-content: center; display: flex; color: #333; }
 .page-nav { display: flex; gap: 12px; margin: 0 0 16px; font-size: 14px; align-items: center; justify-content: center; }
 .page-nav-bottom { margin: 16px 0 0; }
@@ -174,6 +175,7 @@ h2 {justify-content: center; display: flex; color: #333; }
 }
 .row-legend-swatch-carved { background-color: #ffd6d6; }
 .row-legend-swatch-logged { background-color: #fff6bf; }
+.row-legend-swatch-log-linked { background-color: #dbeafe; }
 .row-legend-top {
 	position: sticky;
 	top: var(--sticky-legend-top);
@@ -208,6 +210,7 @@ h2 {justify-content: center; display: flex; color: #333; }
 <div class="row-legend row-legend-top" aria-label="Row color legend">
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-carved"></span>Carved record</span>
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-logged"></span>Logged record</span>
+<span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-log-linked"></span>Cell contains log-linked data</span>
 </div>
 
 <table>
@@ -218,7 +221,7 @@ h2 {justify-content: center; display: flex; color: #333; }
 {{end}}
 
 {{define "row"}}
-<tr data-is-logged="{{.Row.Logged}}" data-is-carved="{{.Row.Carved}}">{{ range .Row.Vals }}<td>{{ . }}</td>{{ end }}
+<tr data-is-logged="{{.Row.Logged}}" data-is-carved="{{.Row.Carved}}">{{ range $index, $value := .Row.Vals }}<td{{if lt $index (len $.Row.LoggedCellData)}}{{with index $.Row.LoggedCellData $index}}{{if .HasValue}} class="has-logged-col-data" title="Log-linked value: {{.Value}}"{{end}}{{end}}{{end}}>{{$value}}</td>{{ end }}
 {{if .IncludeLogInfo}}
 <td>{{.Row.LoggedOperation}}</td>
 {{end}}
@@ -248,6 +251,7 @@ h2 {justify-content: center; display: flex; color: #333; }
 <div class="row-legend" aria-label="Row color legend">
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-carved"></span>Carved record</span>
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-logged"></span>Logged record</span>
+<span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-log-linked"></span>Cell contains log-linked data</span>
 </div>
 {{if and .IsPaginated (or .PrevPage .NextPage)}}
 <nav class="page-nav page-nav-bottom">
