@@ -30,6 +30,7 @@ type Exporter struct {
 	Schema        bool
 	PageInfo      bool
 	LogInfo       bool
+	IncludeLogRecords bool
 	FromRow       int
 	ToRow         int
 	RowRangeSet   bool
@@ -243,6 +244,10 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 		headers = exp.exportHeaders(headers)
 		hasLinkedRows := false
 		if exp.Format == "html" {
+			htmlExporter.LinkedRowHeaders = append([]string(nil), table.GetHeader(nil)[:len(table.Schema)]...)
+			if exp.LogInfo {
+				htmlExporter.LinkedRowHeaders = append(htmlExporter.LinkedRowHeaders, "log information")
+			}
 			for _, row := range table.Rows {
 				if row != nil && (row.PrevRow != nil || row.ForwardRow != nil) {
 					hasLinkedRows = true
