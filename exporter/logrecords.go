@@ -57,7 +57,10 @@ func (exp Exporter) ExportLogRecords(sourceFile string, records LDF.Records) err
 				exportErr <- fmt.Errorf("exporting LDF record %d from %s: %w", index, sourceFile, err)
 				return
 			}
-			recordsChannel <- utils.Record{Vals: values}
+			recordsChannel <- utils.Record{
+				Vals:   values,
+				Carved: exp.Format == "html" && !record.IsActive,
+			}
 		}
 		exportErr <- nil
 	}()
@@ -70,7 +73,13 @@ func (exp Exporter) ExportLogRecords(sourceFile string, records LDF.Records) err
 	case "xlsx":
 		xlsxExporter := &XLSXExporter{Path: outputDir}
 		xlsxExporter.InitializeXlsxTemplates(filename)
-		xlsxExporter.WriteRecords(&wg, recordsChannel, headers, filename)
+		xlsxExporter.writeRecords(&wg, recordsChannel, headers, filename,
+			func(_ utils.Record, rowIndex int) string {
+				if rowIndex < len(records) && !records[rowIndex].IsActive {
+					return "3"
+				}
+				return ""
+			})
 		wg.Wait()
 		if err := xlsxExporter.Close(); err != nil {
 			return fmt.Errorf("closing log-record XLSX: %w", err)
@@ -78,8 +87,9 @@ func (exp Exporter) ExportLogRecords(sourceFile string, records LDF.Records) err
 		return <-exportErr
 	case "html":
 		htmlExporter := HTMLExporter{
-			Path:           outputDir,
-			SourceFilename: sourceName,
+			Path:              outputDir,
+			SourceFilename:    sourceName,
+			IsLogRecordExport: true,
 		}
 		htmlExporter.InitalizeTemplates()
 		htmlExporter.WriteRecords(&wg, recordsChannel, headers, filename)

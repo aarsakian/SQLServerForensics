@@ -28,6 +28,7 @@ th[data-sort-direction="asc"]::after { content: " ▲"; }
 th[data-sort-direction="desc"]::after { content: " ▼"; }
 tr:nth-child(even) { background-color: #fafafa; }
 tr[data-is-carved="true"] td { background-color: #ffd6d6; }
+table.log-record-export tr[data-is-carved="true"] td { background-color: #ede9fe; }
 tr[data-is-logged="true"] td { background-color: #fff6bf; }
 tr td.has-logged-col-data { background-color: #dbeafe; }
 h2 {justify-content: center; display: flex; color: #333; }
@@ -174,6 +175,7 @@ h2 {justify-content: center; display: flex; color: #333; }
 	border-radius: 3px;
 }
 .row-legend-swatch-carved { background-color: #ffd6d6; }
+.row-legend-swatch-non-active { background-color: #ede9fe; }
 .row-legend-swatch-logged { background-color: #fff6bf; }
 .row-legend-swatch-log-linked { background-color: #dbeafe; }
 .row-legend-top {
@@ -208,12 +210,16 @@ h2 {justify-content: center; display: flex; color: #333; }
 {{end}}
 
 <div class="row-legend row-legend-top" aria-label="Row color legend">
+{{if .IsLogRecordExport}}
+<span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-non-active"></span>Non-active: CurrentLSN &lt; minLSN</span>
+{{else}}
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-carved"></span>Carved record</span>
+{{end}}
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-logged"></span>Logged record</span>
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-log-linked"></span>Cell contains log-linked data</span>
 </div>
 
-<table>
+<table{{if .IsLogRecordExport}} class="log-record-export"{{end}}>
 <thead>
 <tr>{{ range .Headers }}<th>{{ . }}</th>{{ end }}</tr>
 </thead>
@@ -249,7 +255,11 @@ h2 {justify-content: center; display: flex; color: #333; }
 </table>
 
 <div class="row-legend" aria-label="Row color legend">
+{{if .IsLogRecordExport}}
+<span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-non-active"></span>Non-active: CurrentLSN &lt; minLSN</span>
+{{else}}
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-carved"></span>Carved record</span>
+{{end}}
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-logged"></span>Logged record</span>
 <span class="row-legend-item"><span class="row-legend-swatch row-legend-swatch-log-linked"></span>Cell contains log-linked data</span>
 </div>

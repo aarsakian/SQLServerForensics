@@ -26,6 +26,7 @@ type HTMLExporter struct {
 	IncludePageInfo  bool
 	IncludeLogInfo   bool
 	IncludeLinkedRow bool
+	IsLogRecordExport bool
 	LinkedRowHeaders []string
 	Templates        map[string]*template.Template
 }
@@ -48,6 +49,7 @@ type tableTemplateData struct {
 	Database    string
 	IsPaginated bool
 	PageCount   string
+	IsLogRecordExport bool
 }
 
 const pageCountPlaceholder = "__PAGE_COUNT__"
@@ -99,7 +101,8 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 	mslogger.Mslogger.Info(msg)
 
 	data := tableTemplateData{Headers: headers,
-		Name: filename, SourceFile: h.SourceFilename, Database: h.DatabaseName, IsPaginated: false}
+		Name: filename, SourceFile: h.SourceFilename, Database: h.DatabaseName, IsPaginated: false,
+		IsLogRecordExport: h.IsLogRecordExport}
 
 	fpath := filepath.Join(h.Path, fmt.Sprintf("%s.html", filename))
 	file, err := os.OpenFile(fpath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)

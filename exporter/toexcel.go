@@ -45,11 +45,12 @@ var stylesXML = []byte(`<?xml version="1.0" encoding="UTF-8"?>
 			<family val="2"/>
 		</font>
 	</fonts>
-	<fills count="4">
+	<fills count="5">
 		<fill><patternFill patternType="none"/></fill>
 		<fill><patternFill patternType="gray125"/></fill>
 		<fill><patternFill patternType="solid"><fgColor rgb="FFFFD6D6"/><bgColor indexed="64"/></patternFill></fill>
 		<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFBF"/><bgColor indexed="64"/></patternFill></fill>
+		<fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill>
 	</fills>
 	<borders count="1">
 		<border><left/><right/><top/><bottom/><diagonal/></border>
@@ -57,10 +58,11 @@ var stylesXML = []byte(`<?xml version="1.0" encoding="UTF-8"?>
 	<cellStyleXfs count="1">
 		<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
 	</cellStyleXfs>
-	<cellXfs count="3">
+	<cellXfs count="4">
 		<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 		<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/>
 		<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
+		<xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/>
 	</cellXfs>
 </styleSheet>`)
 
@@ -197,6 +199,14 @@ func writeFile(zw *zip.Writer, name string, data []byte) error {
 
 func (xlsxExporter *XLSXExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Record,
 	headers []string, sheetName string) {
+	xlsxExporter.writeRecords(wg, records, headers, sheetName,
+		func(record utils.Record, _ int) string {
+			return styleForRecord(record)
+		})
+}
+
+func (xlsxExporter *XLSXExporter) writeRecords(wg *sync.WaitGroup, records <-chan utils.Record,
+	headers []string, sheetName string, recordStyle func(utils.Record, int) string) {
 	defer wg.Done()
 
 	msg := fmt.Sprintf("Exporting data to %s.xlsx", path.Join(xlsxExporter.Path, sheetName))
@@ -220,7 +230,7 @@ func (xlsxExporter *XLSXExporter) WriteRecords(wg *sync.WaitGroup, records <-cha
 	for record := range records {
 		values := recordValuesWithMetadata(record, xlsxExporter.IncludeLogInfo, xlsxExporter.IncludePageInfo)
 		cells := make([]cell, 0, len(values))
-		styleID := styleForRecord(record)
+		styleID := recordStyle(record, rowIndex-1)
 		for colIndex, col := range values {
 			cells = append(cells, cell{
 				R: excelCellRef(rowIndex+1, colIndex+1),
