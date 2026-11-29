@@ -273,7 +273,7 @@ Build a binary and then run it:
 ### Export Options
 
   -export string
-        export tables to the selected path
+        export tables or standalone log records to the selected path
 
   -format string
         select export format (csv, html, xlsx)
@@ -283,6 +283,12 @@ Build a binary and then run it:
 
   -exportindex
         export table indexes
+
+  -exportlogrecords
+        export all parsed LDF records, including decoded LOP sub-struct fields,
+        as a standalone table in the selected CSV, HTML, or XLSX format;
+        writes under "Log Records"; requires -export, -format, and an LDF input;
+        does not require -processtables
 
   -rowpageinfo
         add each row's page and slot information to CSV/HTML/XLSX exports;
@@ -345,7 +351,7 @@ This project is a Go CLI. The expected entry point is the main package, and it c
 ### Export Options
 
   -export string
-        export tables to selected path
+        export tables or standalone log records to selected path
 
   -format string
         select format to export (csv, html, or xlsx)
@@ -355,6 +361,10 @@ This project is a Go CLI. The expected entry point is the main package, and it c
 
   -exportindex
         export table indexes
+
+  -exportlogrecords
+        export all parsed LDF records, including decoded LOP sub-struct fields,
+        as a standalone table under "Log Records"; does not require -processtables
 
   -rowpageinfo
         add each row's page and slot information to CSV/HTML/XLSX exports;
@@ -418,6 +428,12 @@ Export table contents with page-level metadata for each row to ***Myexports*** i
 
 Export table contents with transaction-log correlation details to ***Myexports*** in ***html***
 > .\MSSQLParser.exe -db ..\Shared-mssql\data\AdventureWorks2022.mdf -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -processtables -tables PersonPhone -export MyExports -format html -rowloginfo
+
+Export all LDF records, including decoded LOP fields, as a standalone HTML table
+> .\MSSQLParser.exe -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -export MyExports -format html -exportlogrecords
+
+Export all LDF records as a standalone CSV without processing database tables
+> .\MSSQLParser.exe -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -export MyExports -format csv -exportlogrecords
 
 Export blob columns for a table to ***Myexports***
 > .\MSSQLParser.exe -db ..\Shared-mssql\data\AdventureWorks2022.mdf -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -processtables -tables ProductPhoto -export MyExports -exportblob
