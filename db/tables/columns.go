@@ -197,6 +197,7 @@ func (row *Row) MarkModified(record *LDF.Record, tableSchema []Column, carved bo
 				//link to the old value
 				originalColData.LoggedColData = &newColData
 				colMap[c.Name] = originalColData
+				row.ColMap[c.Name] = originalColData
 
 			}
 
