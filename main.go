@@ -91,6 +91,20 @@ func validateRowLogInfo(rowLogInfo bool, showTableContent bool, exportPath strin
 	return nil
 }
 
+func validateLogRecordExport(exportLogRecords bool, exportPath string, ldbfile string,
+	evidencefile string, physicalDrive int, sourcedir string) error {
+	if !exportLogRecords {
+		return nil
+	}
+	if exportPath == "" {
+		return fmt.Errorf("exportlogrecords requires -export")
+	}
+	if ldbfile == "" && evidencefile == "" && physicalDrive == -1 && sourcedir == "" {
+		return fmt.Errorf("exportlogrecords requires -ldb, an evidence, physical drive, or source directory input")
+	}
+	return nil
+}
+
 func validateTableProcessingFlags(processTables bool, requiredFlags ...string) error {
 	if processTables || len(requiredFlags) == 0 {
 		return nil
@@ -177,6 +191,7 @@ func main() {
 
 	exportIndex := flag.Bool("exportindex", false, "export table indexes")
 	exportSchema := flag.Bool("exportschema", false, "export table schema")
+	exportLogRecords := flag.Bool("exportlogrecords", false, "export all LDF records as a standalone table")
 	rowPageInfo := flag.Bool("rowpageinfo", false, "show page and slot information with -showcontent and include it in exports")
 	rowLogInfo := flag.Bool("rowloginfo", false, "show log-correlation information with -showcontent and include it in exports")
 	exportBlob := flag.Bool("exportblob", false,
@@ -241,7 +256,7 @@ func main() {
 	if *tabletype != "" {
 		tableProcessingFlags = append(tableProcessingFlags, "-tabletype")
 	}
-	if *exportPath != "" {
+	if *exportPath != "" && !*exportLogRecords {
 		tableProcessingFlags = append(tableProcessingFlags, "-export")
 	}
 	if *exportIndex {
@@ -325,6 +340,11 @@ func main() {
 	}
 
 	if err := validateRowLogInfo(*rowLogInfo, *showTableContent, *exportPath); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := validateLogRecordExport(*exportLogRecords, *exportPath, *ldbfile,
+		*evidencefile, *physicalDrive, *sourcedir); err != nil {
 		log.Fatal(err)
 	}
 
@@ -559,7 +579,8 @@ func main() {
 		if *ldbfile != "" {
 			ldffiles = append(ldffiles, *ldbfile)
 		}
-
+	} else if *ldbfile != "" {
+		ldffiles = append(ldffiles, *ldbfile)
 	}
 
 	if *mtffile != "" {
@@ -596,6 +617,10 @@ func main() {
 		if err != nil {
 			panic(err)
 		}
+	}
+
+	if *exportLogRecords && len(ldffiles) == 0 {
+		log.Fatal("exportlogrecords was requested but no LDF files were found")
 	}
 
 	if *baseMDF != "" {
@@ -637,6 +662,7 @@ func main() {
 		*exportFormat, *exportBlob, *exportPath, *exportIndex,
 		*exportSchema, *rowPageInfo, *rowLogInfo,
 		*sortByLSN, *walkpageLSN, *walkLSN, *rowPageInfo, *rowLogInfo, *showPageLDF)
+	pm.Exporter.IncludeLogRecords = *exportLogRecords
 
 	pm.TableConfiguration = manager.TableProcessorConfiguration{
 		SelectedTables:  strings.Split(*tablenames, ","),
@@ -690,6 +716,9 @@ func main() {
 	}
 
 	pm.ExportTables(selectedTableRowsInt)
+	if err := pm.ExportLogRecords(); err != nil {
+		log.Fatal(err)
+	}
 
 	pm.Show(showPageIDs, *filterlop)
 
