@@ -1,13 +1,17 @@
 package LDF
 
 import (
+	"encoding/hex"
+	"encoding/json"
 	mslogger "MSSQLParser/logger"
 	"MSSQLParser/utils"
 	"errors"
 	"fmt"
 	"math"
 	"os"
+	"reflect"
 	"slices"
+	"strings"
 )
 
 /*if a page is modified in the buffer cache, it isn't immediately written back to disk;
@@ -102,6 +106,184 @@ type LogBlock struct {
 	Header        *LogBlockHeader
 	Records       Records
 	RecordOffsets RecordOffsets
+}
+
+type logRecordColumn struct {
+	name       string
+	fieldIndex int
+	subIndex   int
+	derived    string
+}
+
+var logRecordColumnDefinitions = logRecordColumns(reflect.TypeOf(Record{}))
+
+func (records Records) GetLogRecordHeaders() []string {
+	headers := make([]string, len(logRecordColumnDefinitions))
+	for index, column := range logRecordColumnDefinitions {
+		headers[index] = column.name
+	}
+	return headers
+}
+
+func (record *Record) GetLogRecordValues() ([]string, error) {
+	if record == nil {
+		return nil, fmt.Errorf("cannot export a nil LDF record")
+	}
+
+	recordValue := reflect.ValueOf(record).Elem()
+	values := make([]string, 0, len(logRecordColumnDefinitions))
+	for _, column := range logRecordColumnDefinitions {
+		switch column.derived {
+		case "operation-type":
+			values = append(values, record.GetOperationType())
+			continue
+		case "operation-description":
+			values = append(values, record.GetOperationTypeDescription())
+			continue
+		case "context-type":
+			values = append(values, record.GetContextType())
+			continue
+		case "context-description":
+			values = append(values, record.GetContextTypeDescription())
+			continue
+		}
+
+		value := recordValue.Field(column.fieldIndex)
+		if column.subIndex >= 0 {
+			if value.IsNil() {
+				values = append(values, "")
+				continue
+			}
+			value = value.Elem().Field(column.subIndex)
+		}
+
+		formatted, err := formatLogRecordField(column.name, value)
+		if err != nil {
+			return nil, fmt.Errorf("formatting %s: %w", column.name, err)
+		}
+		values = append(values, formatted)
+	}
+	return values, nil
+}
+
+func logRecordColumns(recordType reflect.Type) []logRecordColumn {
+	recordFieldColumn := func(name string) logRecordColumn {
+		field, ok := recordType.FieldByName(name)
+		if !ok {
+			panic("LDF.Record is missing field " + name)
+		}
+		return logRecordColumn{name: name, fieldIndex: field.Index[0], subIndex: -1}
+	}
+
+	columns := []logRecordColumn{
+		recordFieldColumn("CurrentLSN"),
+		{name: "Operation Type", fieldIndex: -1, derived: "operation-type"},
+		{name: "Operation Description", fieldIndex: -1, derived: "operation-description"},
+		{name: "Context Type", fieldIndex: -1, derived: "context-type"},
+		{name: "Context Description", fieldIndex: -1, derived: "context-description"},
+		recordFieldColumn("PreviousLSN"),
+		recordFieldColumn("TransactionID"),
+	}
+
+	for fieldIndex := 0; fieldIndex < recordType.NumField(); fieldIndex++ {
+		field := recordType.Field(fieldIndex)
+		if !strings.HasPrefix(field.Name, "Lop_") && field.Name != "Generic_LOP" {
+			continue
+		}
+
+		if field.Type.Kind() == reflect.Pointer && field.Type.Elem().Kind() == reflect.Struct {
+			subType := field.Type.Elem()
+			for subIndex := 0; subIndex < subType.NumField(); subIndex++ {
+				subField := subType.Field(subIndex)
+				if isUnknownLogRecordField(subField.Name) {
+					continue
+				}
+				columns = append(columns, logRecordColumn{
+					name:       field.Name + "." + subField.Name,
+					fieldIndex: fieldIndex,
+					subIndex:   subIndex,
+				})
+			}
+			continue
+		}
+
+		columns = append(columns, logRecordColumn{name: field.Name, fieldIndex: fieldIndex, subIndex: -1})
+	}
+
+	return columns
+}
+
+func isUnknownLogRecordField(name string) bool {
+	name = strings.ToLower(name)
+	return strings.Contains(name, "unknown") || strings.Contains(name, "uknown")
+}
+
+func formatLogRecordField(name string, value reflect.Value) (string, error) {
+	isDateTime := strings.HasSuffix(name, ".BeginTime") ||
+		strings.HasSuffix(name, ".EndTime") ||
+		strings.HasSuffix(name, ".PrepareTime")
+	if isDateTime && (value.Kind() == reflect.Array || value.Kind() == reflect.Slice) &&
+		value.Type().Elem().Kind() == reflect.Uint8 && value.Len() == 8 {
+		bytes := make([]byte, value.Len())
+		for index := range bytes {
+			bytes[index] = byte(value.Index(index).Uint())
+		}
+		return utils.DateTimeTostr(bytes), nil
+	}
+	return formatLogRecordValue(value)
+}
+
+func formatLogRecordValue(value reflect.Value) (string, error) {
+	if !value.IsValid() {
+		return "", nil
+	}
+	for value.Kind() == reflect.Interface || value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return "", nil
+		}
+		value = value.Elem()
+	}
+
+	if value.CanInterface() {
+		if stringer, ok := value.Interface().(interface{ ToStr() string }); ok {
+			return stringer.ToStr(), nil
+		}
+	}
+
+	switch value.Kind() {
+	case reflect.Array, reflect.Slice:
+		if value.Type().Elem().Kind() == reflect.Uint8 {
+			bytes := make([]byte, value.Len())
+			for index := range bytes {
+				bytes[index] = byte(value.Index(index).Uint())
+			}
+			return hex.EncodeToString(bytes), nil
+		}
+
+		parts := make([]string, value.Len())
+		for index := range parts {
+			part, err := formatLogRecordValue(value.Index(index))
+			if err != nil {
+				return "", err
+			}
+			parts[index] = part
+		}
+		return strings.Join(parts, "|"), nil
+	case reflect.Struct:
+		if !value.CanInterface() {
+			return "", fmt.Errorf("cannot access value of type %s", value.Type())
+		}
+		encoded, err := json.Marshal(value.Interface())
+		if err != nil {
+			return "", err
+		}
+		return string(encoded), nil
+	default:
+		if !value.CanInterface() {
+			return "", fmt.Errorf("cannot access value of type %s", value.Type())
+		}
+		return fmt.Sprint(value.Interface()), nil
+	}
 }
 
 type RecordOffsets []uint16
