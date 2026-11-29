@@ -25,6 +25,7 @@ type XLSXExporter struct {
 	Path            string
 	IncludeLogInfo  bool
 	IncludePageInfo bool
+	recordStyle     func(utils.Record, int) string
 	zw              *zip.Writer
 	f               *os.File
 	mu              sync.Mutex
@@ -199,10 +200,14 @@ func writeFile(zw *zip.Writer, name string, data []byte) error {
 
 func (xlsxExporter *XLSXExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Record,
 	headers []string, sheetName string) {
-	xlsxExporter.writeRecords(wg, records, headers, sheetName,
-		func(record utils.Record, _ int) string {
+	recordStyle := xlsxExporter.recordStyle
+	if recordStyle == nil {
+		recordStyle = func(record utils.Record, _ int) string {
 			return styleForRecord(record)
-		})
+		}
+	}
+	xlsxExporter.writeRecords(wg, records, headers, sheetName,
+		recordStyle)
 }
 
 func (xlsxExporter *XLSXExporter) writeRecords(wg *sync.WaitGroup, records <-chan utils.Record,

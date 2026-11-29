@@ -65,35 +65,39 @@ func (exp Exporter) ExportLogRecords(sourceFile string, records LDF.Records) err
 		exportErr <- nil
 	}()
 
-	var wg sync.WaitGroup
-	wg.Add(1)
+	var writer Writer
+	var xlsxExporter *XLSXExporter
 	switch exp.Format {
 	case "csv":
-		(&CSVExporter{Path: outputDir}).WriteRecords(&wg, recordsChannel, headers, filename)
+		writer = &CSVExporter{Path: outputDir}
 	case "xlsx":
-		xlsxExporter := &XLSXExporter{Path: outputDir}
+		xlsxExporter = &XLSXExporter{Path: outputDir}
 		xlsxExporter.InitializeXlsxTemplates(filename)
-		xlsxExporter.writeRecords(&wg, recordsChannel, headers, filename,
-			func(_ utils.Record, rowIndex int) string {
-				if rowIndex < len(records) && !records[rowIndex].IsActive {
-					return "3"
-				}
-				return ""
-			})
-		wg.Wait()
-		if err := xlsxExporter.Close(); err != nil {
-			return fmt.Errorf("closing log-record XLSX: %w", err)
+		xlsxExporter.recordStyle = func(_ utils.Record, rowIndex int) string {
+			if rowIndex < len(records) && !records[rowIndex].IsActive {
+				return "3"
+			}
+			return ""
 		}
-		return <-exportErr
+		writer = xlsxExporter
 	case "html":
-		htmlExporter := HTMLExporter{
-			Path:              outputDir,
-			SourceFilename:    sourceName,
+		htmlExporter := &HTMLExporter{
+			Path:                outputDir,
+			SourceFilename:      sourceName,
 			IsLogRecordExport: true,
 		}
 		htmlExporter.InitalizeTemplates()
-		htmlExporter.WriteRecords(&wg, recordsChannel, headers, filename)
+		writer = htmlExporter
 	}
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go writer.WriteRecords(&wg, recordsChannel, headers, filename)
 	wg.Wait()
+	if xlsxExporter != nil {
+		if err := xlsxExporter.Close(); err != nil {
+			return fmt.Errorf("closing log-record XLSX: %w", err)
+		}
+	}
 	return <-exportErr
 }
