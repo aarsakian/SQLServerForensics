@@ -404,9 +404,14 @@ func (PM *ProcessManager) BuildTimelines() {
 			continue
 		}
 		tm := timeline.Timeline{}
-		tablePages := make(map[uint32]int32)
+		tablePages := make(map[uint32]struct {
+			ObjectId int32
+			Name     string
+		})
 
-		tableCreationDates := make(map[int32]string)
+		tableCreationDates := make(map[int32]struct {
+			CreationDate, Name string
+		})
 
 		rowsByID := make(timeline.TableRows)
 		pagesByID := make(map[uint32]*page.Page)
@@ -417,13 +422,25 @@ func (PM *ProcessManager) BuildTimelines() {
 
 		for _, table := range database.Tables {
 
-			tableCreationDates[table.ObjectId] = table.CreationDate
+			tableCreationDates[table.ObjectId] = struct {
+				CreationDate, Name string
+			}{
+				CreationDate: table.CreationDate,
+				Name:         table.Name,
+			}
 
 			nofCorrelatedRecords := table.AddChangesHistory(PM.CorrelationEngine.ByObjectID,
 				database.PagesPerAllocUnitID)
 
 			for _, pageID := range table.PageIDsPerType["DATA"] {
-				tablePages[pageID] = table.ObjectId
+				tablePages[pageID] = struct {
+					ObjectId int32
+					Name     string
+				}{
+					ObjectId: table.ObjectId,
+					Name:     table.Name,
+				}
+
 			}
 			for _, row := range table.Rows {
 				if row == nil {
