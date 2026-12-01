@@ -13,36 +13,50 @@ type Timeline struct {
 	events []Event
 }
 
-func (tm *Timeline) AddEvents(correlatedRecords []*correlation.CorrelatedRecord,
+func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 	pagesByID map[uint32]*page.Page, tablePages map[uint32]struct {
 		ObjectId int32
 		Name     string
 	}, rowsByID TableRows,
 	tableInfo map[int32]struct{ CreationDate, Name string }) {
 
-	for _, correlatedRecord := range correlatedRecords {
-		// If the correlated record has a timestamp, we can create an event
-		if correlatedRecord.Timestamp.IsZero() {
+	for _, correlatedRecord := range ce.ByLSN {
+		if correlatedRecord.LogRecord == nil || correlatedRecord.LogRecord.Lop_Begin == nil {
 			continue
 		}
 
-		event := Event{
-			CorrelatedRecord: correlatedRecord,
-			Timestamp:        correlatedRecord.Timestamp,
-			Description:      correlatedRecord.Operation,
+		tm.events = append(tm.events, tm.newCorrelatedEvent(
+			correlatedRecord, pagesByID, tablePages, rowsByID,
+		))
+	}
+
+	for eventIdx := range tm.events {
+		root := &tm.events[eventIdx]
+		if root.CorrelatedRecord == nil {
+			continue
 		}
 
-		if correlatedRecord.RowId != nil {
-			rowID := *correlatedRecord.RowId
-			event.Page = pagesByID[rowID.PageId]
-			if tableObject, isTablePage := tablePages[rowID.PageId]; isTablePage &&
-				correlatedRecord.ObjectID == tableObject.ObjectId {
-				event.TableObjectID = tableObject.ObjectId
-				event.Description += tableObject.Name
-				event.Row = rowsByID[TableRowKey{ObjectID: tableObject.ObjectId, RowID: rowID}]
+		transactionRecords := append([]*correlation.CorrelatedRecord(nil),
+			ce.ByTxID[root.CorrelatedRecord.TxID]...)
+		slices.SortFunc(transactionRecords, func(a, b *correlation.CorrelatedRecord) int {
+			if a.LSN.IsLess(b.LSN) {
+				return -1
 			}
+			if b.LSN.IsLess(a.LSN) {
+				return 1
+			}
+			return 0
+		})
+
+		tail := root
+		for _, correlatedRecord := range transactionRecords {
+			if correlatedRecord == root.CorrelatedRecord {
+				continue
+			}
+			next := tm.newCorrelatedEvent(correlatedRecord, pagesByID, tablePages, rowsByID)
+			tail.Next = &next
+			tail = tail.Next
 		}
-		tm.events = append(tm.events, event)
 	}
 
 	for objectID, tableinfo := range tableInfo {
@@ -64,11 +78,46 @@ func (tm *Timeline) AddEvents(correlatedRecords []*correlation.CorrelatedRecord,
 	})
 }
 
-func (tm Timeline) Show() {
-	fmt.Printf("Timeline with %d events (most recent first):\n", len(tm.events))
+func (tm *Timeline) newCorrelatedEvent(correlatedRecord *correlation.CorrelatedRecord,
+	pagesByID map[uint32]*page.Page, tablePages map[uint32]struct {
+		ObjectId int32
+		Name     string
+	}, rowsByID TableRows) Event {
+	event := Event{
+		CorrelatedRecord: correlatedRecord,
+		Timestamp:        correlatedRecord.Timestamp,
+		Description:      correlatedRecord.Operation,
+	}
 
-	for _, event := range tm.events {
-		fmt.Printf("EVENT %s %s\n", event.Timestamp.Format("2006-01-02 15:04:05"), event.Description)
+	if correlatedRecord.RowId != nil {
+		rowID := *correlatedRecord.RowId
+		event.Page = pagesByID[rowID.PageId]
+		event.Description += fmt.Sprintf(" on page %d, row %d", rowID.PageId,
+			rowID.SlotNumber)
+		if tableObject, isTablePage := tablePages[rowID.PageId]; isTablePage &&
+			correlatedRecord.ObjectID == tableObject.ObjectId {
+			event.TableObjectID = tableObject.ObjectId
+			event.Description += fmt.Sprintf(" (table %s)", tableObject.Name)
+			event.Row = rowsByID[TableRowKey{ObjectID: tableObject.ObjectId, RowID: rowID}]
+		}
+	}
+
+	return event
+}
+
+func (tm Timeline) Show() {
+	fmt.Printf("Timeline: %d events (most recent first)\n", len(tm.events))
+	fmt.Println("------------------------------------------------------------")
+
+	for idx, event := range tm.events {
+		timestamp := "unknown time"
+		if !event.Timestamp.IsZero() {
+			timestamp = event.Timestamp.Format("2006-01-02 15:04:05")
+		}
+		fmt.Printf("[%s] %s\n", timestamp, event.label())
 		event.Show()
+		if idx < len(tm.events)-1 {
+			fmt.Println()
+		}
 	}
 }
