@@ -472,7 +472,8 @@ func (PM *ProcessManager) BuildTimelines() {
 			node = node.Next
 		}
 
-		tm.AddEvents(PM.CorrelationEngine[guid].ByLSN, pagesByID, tablePages, rowsByID, tableCreationDates)
+		tm.AddEvents(PM.CorrelationEngine[guid], pagesByID,
+			tablePages, rowsByID, tableCreationDates)
 
 		PM.Timelines[guid] = &tm
 		PM.Databases[guid] = database
