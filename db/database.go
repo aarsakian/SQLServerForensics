@@ -600,16 +600,14 @@ func (db Database) GetLDFName() string {
 	return strings.TrimSpace(db.sysfiles[1].GetName())
 }
 
-func (db Database) CorrelateLDFToPages() {
-	correlationEngine := new(correlation.CorrelationEngine)
-	correlationEngine.CorrelateRecords(db.LogDB.GetRecords(), db.PartitionIdToObjectID)
+func (db Database) CorrelateLDFToPages(correlatePages map[uint32][]*correlation.CorrelatedRecord) {
 
 	node := db.PagesPerAllocUnitID.GetHeadNode()
 	for node != nil {
 		for idx := range node.Pages {
 			page := &node.Pages[idx]
 			page.LDFRecords = nil
-			for _, correlatedRecord := range correlationEngine.ByPage[page.Header.PageId] {
+			for _, correlatedRecord := range correlatePages[page.Header.PageId] {
 				if correlatedRecord.LogRecord != nil {
 					page.LDFRecords = append(page.LDFRecords, correlatedRecord.LogRecord)
 				}
