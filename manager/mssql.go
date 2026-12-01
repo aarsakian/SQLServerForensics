@@ -33,7 +33,7 @@ type ProcessManager struct {
 	Comparisons        map[string]DatabaseComparison
 	TableConfiguration TableProcessorConfiguration
 	BroadcastService   channels.BroadcastServer
-	CorrelationEngine  correlation.CorrelationEngine
+	CorrelationEngine  map[string]correlation.CorrelationEngine
 	Timelines          map[string]*timeline.Timeline
 	logFiles           []processedLogFile
 }
@@ -63,8 +63,6 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 	exportSchema bool, exportPageInfo bool, rowLogInfo bool,
 	sortByLSN string,
 	walkpageLSN string, walkLSN string, showRowPageInfo bool, showRowLogInfo bool, showPageLDF bool) {
-
-	PM.CorrelationEngine = correlation.CorrelationEngine{}
 
 	PM.Timelines = make(map[string]*timeline.Timeline)
 
@@ -235,7 +233,7 @@ func (PM *ProcessManager) ProcessDBFiles(mdffiles []string, ldffiles []string,
 
 			database.AddLogRecords()
 			fmt.Printf("Correlating log records to pages for database %s \n", database.Name)
-			database.CorrelateLDFToPages()
+			database.CorrelateLDFToPages(PM.CorrelationEngine[dbkey].ByPage)
 
 			PM.Databases[dbkey] = database
 
@@ -398,6 +396,17 @@ func (PM ProcessManager) ExportLogRecords() error {
 	return nil
 }
 
+func (PM *ProcessManager) Correlate() {
+	for guid, database := range PM.Databases {
+		logRecords := database.LogDB.GetRecords()
+		engine := correlation.CorrelationEngine{}
+		engine.CorrelateRecords(logRecords, database.PartitionIdToObjectID)
+		PM.CorrelationEngine[guid] = engine
+
+	}
+
+}
+
 func (PM *ProcessManager) BuildTimelines() {
 	for guid, database := range PM.Databases {
 		if database.LogDB == nil {
@@ -416,10 +425,6 @@ func (PM *ProcessManager) BuildTimelines() {
 		rowsByID := make(timeline.TableRows)
 		pagesByID := make(map[uint32]*page.Page)
 
-		logRecords := database.LogDB.GetRecords()
-		PM.CorrelationEngine = correlation.CorrelationEngine{}
-		PM.CorrelationEngine.CorrelateRecords(logRecords, database.PartitionIdToObjectID)
-
 		for _, table := range database.Tables {
 
 			tableCreationDates[table.ObjectId] = struct {
@@ -429,7 +434,7 @@ func (PM *ProcessManager) BuildTimelines() {
 				Name:         table.Name,
 			}
 
-			nofCorrelatedRecords := table.AddChangesHistory(PM.CorrelationEngine.ByObjectID,
+			nofCorrelatedRecords := table.AddChangesHistory(PM.CorrelationEngine[guid].ByObjectID,
 				database.PagesPerAllocUnitID)
 
 			for _, pageID := range table.PageIDsPerType["DATA"] {
@@ -467,13 +472,7 @@ func (PM *ProcessManager) BuildTimelines() {
 			node = node.Next
 		}
 
-		correlatedRecords := make([]*correlation.CorrelatedRecord, 0, len(logRecords))
-		for _, record := range logRecords {
-			if correlatedRecord, ok := PM.CorrelationEngine.ByLSN[record.CurrentLSN]; ok {
-				correlatedRecords = append(correlatedRecords, correlatedRecord)
-			}
-		}
-		tm.AddEvents(correlatedRecords, pagesByID, tablePages, rowsByID, tableCreationDates)
+		tm.AddEvents(PM.CorrelationEngine[guid].ByLSN, pagesByID, tablePages, rowsByID, tableCreationDates)
 
 		PM.Timelines[guid] = &tm
 		PM.Databases[guid] = database
