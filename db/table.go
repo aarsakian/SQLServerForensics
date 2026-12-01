@@ -725,11 +725,20 @@ func (table Table) GetVals(row *tables.Row, colnames []string) []string {
 func (table Table) GetLoggedCellData(row *tables.Row, colnames []string) []utils.LoggedCellData {
 	var loggedCellData []utils.LoggedCellData
 	appendColumnData := func(column tables.Column) {
+
 		colData := row.ColMap[column.Name]
+
 		if colData.LoggedColData == nil {
 			loggedCellData = append(loggedCellData, utils.LoggedCellData{})
 			return
 		}
+
+		if int(column.Size) != len(colData.LoggedColData.Content) {
+			mslogger.Mslogger.Warning(fmt.Sprintf("Content size mismatch declared %d actual %d at column %s",
+				column.Size, len(colData.LoggedColData.Content), column.Name))
+			return
+		}
+
 		loggedCellData = append(loggedCellData, utils.LoggedCellData{
 			Value:    column.ToString(colData.LoggedColData.Content),
 			HasValue: true,
