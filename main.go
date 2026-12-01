@@ -24,6 +24,7 @@ import (
 	_ "net/http/pprof"
 
 	pb "MSSQLParser/comms"
+	"MSSQLParser/correlation"
 	msegrpc "MSSQLParser/grpc-server"
 	mslogger "MSSQLParser/logger"
 	"MSSQLParser/manager"
@@ -649,7 +650,8 @@ func main() {
 		selectedTableRowsInt = append(selectedTableRowsInt, int(val))
 	}
 
-	pm := manager.ProcessManager{}
+	pm := manager.ProcessManager{CorrelationEngine: make(map[string]correlation.CorrelationEngine)}
+
 	//essential if we want reporting & exporting functionality
 	pm.Initialize(*showDBInfo, *showGamExtents, *showSGamExtents, *showIAMExtents,
 		*showDataCols, *showPFS, *showBCM, *showDiffMapExtents, *showComparisons, *showHeader, *showSlots, *showTableSchema,
@@ -706,7 +708,7 @@ func main() {
 
 		fmt.Printf("Processed %d databases with %d tables and %d rows in %0.2f secs \n",
 			len(pm.Databases), totalTables, totalRows, time.Since(now).Seconds())
-
+		pm.Correlate()
 		pm.BuildTimelines()
 
 	}
