@@ -23,20 +23,48 @@ type Event struct {
 	Page             *page.Page
 	Row              *tables.Row
 	TableObjectID    int32
+	Next             *Event
 }
 
 func (e Event) Show() {
+	e.showDetails("  ")
+
+	for next := e.Next; next != nil; next = next.Next {
+		connector := "|-->"
+		detailIndent := "  |    "
+		if next.Next == nil {
+			connector = "\\-->"
+			detailIndent = "       "
+		}
+		fmt.Printf("  %s %s\n", connector, next.label())
+		next.showDetails(detailIndent)
+	}
+}
+
+func (e Event) label() string {
+	if e.Description != "" {
+		return e.Description
+	}
+	if e.CorrelatedRecord != nil && e.CorrelatedRecord.Operation != "" {
+		return e.CorrelatedRecord.Operation
+	}
+	return "Event"
+}
+
+func (e Event) showDetails(indent string) {
 	if e.CorrelatedRecord != nil {
+		fmt.Print(indent)
 		e.CorrelatedRecord.Show()
 	}
 	if e.Page != nil {
+		fmt.Printf("%sPage:\n", indent)
 		e.Page.PrintHeader(true)
 	}
 	if e.TableObjectID != 0 {
-		fmt.Printf("Table object ID: %d\n", e.TableObjectID)
+		fmt.Printf("%sTable object ID: %d\n", indent, e.TableObjectID)
 	}
 	if e.Row != nil {
-		fmt.Printf("Row %s: operation %q, LSN %s, logged %t, carved %t\n",
+		fmt.Printf("%sRow %s: operation %q, LSN %s, logged %t, carved %t\n", indent,
 			e.Row.RowId.ToStr(), e.Row.LoggedOperation, e.Row.LSN.ToStr(),
 			e.Row.Logged, e.Row.Carved)
 	}
