@@ -437,7 +437,20 @@ func (PM *ProcessManager) BuildTimelines() {
 			nofCorrelatedRecords := table.AddChangesHistory(PM.CorrelationEngine[guid].ByObjectID,
 				database.PagesPerAllocUnitID)
 
-			for _, pageID := range table.PageIDsPerType["DATA"] {
+			for _, pagesPerType := range table.PageIDsPerType {
+				for _, pageID := range pagesPerType {
+					tablePages[pageID] = struct {
+						ObjectId int32
+						Name     string
+					}{
+						ObjectId: table.ObjectId,
+						Name:     table.Name,
+					}
+				}
+
+			}
+
+			for _, pageID := range table.PageIDsPerType["INDEX"] {
 				tablePages[pageID] = struct {
 					ObjectId int32
 					Name     string
