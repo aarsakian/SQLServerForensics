@@ -70,6 +70,217 @@ func TestAddEventsBuildsOrderedTransactionChain(t *testing.T) {
 	}
 }
 
+func TestAddEventsUsesCheckpointAsTimestampedRoot(t *testing.T) {
+	checkpointLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 1},
+		Lop_Begin_CKPT: &LDF.LOP_BEGIN_CKPT{},
+	}
+	checkpointRecord := &correlation.CorrelatedRecord{
+		LSN:       checkpointLogRecord.CurrentLSN,
+		TxID:      "0000:00000000",
+		Operation: "LOP_BEGIN_CKPT",
+		Timestamp: time.Date(2026, time.December, 1, 12, 30, 0, 0, time.UTC),
+		LogRecord: checkpointLogRecord,
+	}
+	genericLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 2},
+		PreviousRecord: checkpointLogRecord,
+		Generic_LOP:    &LDF.Generic_LOP{},
+	}
+	genericRecord := &correlation.CorrelatedRecord{
+		LSN:       genericLogRecord.CurrentLSN,
+		TxID:      "0000:00000000",
+		Operation: "LOP_GENERIC",
+		LogRecord: genericLogRecord,
+	}
+	timeline := Timeline{}
+
+	timeline.AddEvents(correlation.CorrelationEngine{
+		ByLSN: map[utils.LSN]*correlation.CorrelatedRecord{
+			checkpointRecord.LSN: checkpointRecord,
+			genericRecord.LSN:    genericRecord,
+		},
+	}, map[uint32]*page.Page{}, map[uint32]struct {
+		ObjectId int32
+		Name     string
+	}{}, TableRows{}, nil)
+
+	if len(timeline.events) != 1 {
+		t.Fatalf("got %d root events, want 1", len(timeline.events))
+	}
+	root := timeline.events[0]
+	if root.CorrelatedRecord != checkpointRecord || !root.Timestamp.Equal(checkpointRecord.Timestamp) {
+		t.Fatalf("checkpoint root = %+v, want checkpoint record and its timestamp", root)
+	}
+	if root.Next == nil || root.Next.CorrelatedRecord != genericRecord {
+		t.Fatalf("checkpoint root should link to its generic record, got %+v", root.Next)
+	}
+}
+
+func TestAddEventsLinksGenericToClosestEarlierEvent(t *testing.T) {
+	earlierRecord := beginCorrelatedRecord("tx-earlier", utils.LSN{P1: 1})
+	closestRecord := beginCorrelatedRecord("tx-closest", utils.LSN{P1: 4})
+	laterRecord := &correlation.CorrelatedRecord{
+		LSN:       utils.LSN{P1: 7},
+		TxID:      "tx-closest",
+		Operation: "LOP_MODIFY",
+	}
+	genericLogRecord := &LDF.Record{
+		CurrentLSN:  utils.LSN{P1: 5},
+		Generic_LOP: &LDF.Generic_LOP{},
+	}
+	genericRecord := &correlation.CorrelatedRecord{
+		LSN:       genericLogRecord.CurrentLSN,
+		TxID:      "0000:00000000",
+		Operation: "LOP_GENERIC",
+		LogRecord: genericLogRecord,
+	}
+	timeline := Timeline{}
+
+	timeline.AddEvents(correlation.CorrelationEngine{
+		ByLSN: map[utils.LSN]*correlation.CorrelatedRecord{
+			earlierRecord.LSN: earlierRecord,
+			closestRecord.LSN: closestRecord,
+			genericRecord.LSN: genericRecord,
+			laterRecord.LSN:   laterRecord,
+		},
+		ByTxID: map[string][]*correlation.CorrelatedRecord{
+			"tx-earlier": {earlierRecord},
+			"tx-closest": {closestRecord, laterRecord},
+		},
+	}, map[uint32]*page.Page{}, map[uint32]struct {
+		ObjectId int32
+		Name     string
+	}{}, TableRows{}, nil)
+
+	var closestEvent *Event
+	for eventIdx := range timeline.events {
+		if timeline.events[eventIdx].CorrelatedRecord == closestRecord {
+			closestEvent = &timeline.events[eventIdx]
+			break
+		}
+	}
+	if closestEvent == nil {
+		t.Fatal("closest earlier event not found")
+	}
+	if closestEvent.Next == nil || closestEvent.Next.CorrelatedRecord != genericRecord {
+		t.Fatal("generic event should follow the closest earlier event")
+	}
+	if closestEvent.Next.Next == nil || closestEvent.Next.Next.CorrelatedRecord != laterRecord {
+		t.Fatal("generic event should be inserted before the next higher-LSN event")
+	}
+}
+
+func TestAddEventsLinksGenericRecordByPreviousRecordLSN(t *testing.T) {
+	beginRecord := beginCorrelatedRecord("tx-generic", utils.LSN{P1: 1})
+	beginRecord.LogRecord.CurrentLSN = beginRecord.LSN
+	rowLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 3},
+		PreviousRecord: beginRecord.LogRecord,
+	}
+	rowRecord := &correlation.CorrelatedRecord{
+		LSN:       rowLogRecord.CurrentLSN,
+		TxID:      "tx-other",
+		Operation: "LOP_MODIFY",
+		LogRecord: rowLogRecord,
+	}
+	firstGenericLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 4},
+		PreviousRecord: rowLogRecord,
+		Generic_LOP:    &LDF.Generic_LOP{},
+	}
+	firstGenericRecord := &correlation.CorrelatedRecord{
+		LSN:       firstGenericLogRecord.CurrentLSN,
+		TxID:      "0000:00000000",
+		Operation: "LOP_GENERIC",
+		LogRecord: firstGenericLogRecord,
+	}
+	secondGenericLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 5},
+		PreviousRecord: firstGenericLogRecord,
+		Generic_LOP:    &LDF.Generic_LOP{},
+	}
+	secondGenericRecord := &correlation.CorrelatedRecord{
+		LSN:       secondGenericLogRecord.CurrentLSN,
+		TxID:      "0000:00000000",
+		Operation: "LOP_GENERIC",
+		LogRecord: secondGenericLogRecord,
+	}
+	commitRecord := &correlation.CorrelatedRecord{
+		LSN:       utils.LSN{P1: 6},
+		TxID:      "tx-generic",
+		Operation: "LOP_COMMIT_XACT",
+	}
+	timeline := Timeline{}
+
+	timeline.AddEvents(correlation.CorrelationEngine{
+		ByLSN: map[utils.LSN]*correlation.CorrelatedRecord{
+			beginRecord.LSN:   beginRecord,
+			rowRecord.LSN:     rowRecord,
+			firstGenericRecord.LSN:  firstGenericRecord,
+			secondGenericRecord.LSN: secondGenericRecord,
+			commitRecord.LSN:  commitRecord,
+		},
+		ByTxID: map[string][]*correlation.CorrelatedRecord{
+			"tx-generic": {beginRecord, commitRecord},
+		},
+	}, map[uint32]*page.Page{}, map[uint32]struct {
+		ObjectId int32
+		Name     string
+	}{}, TableRows{}, nil)
+
+	event := timeline.events[0]
+	for _, expected := range []*correlation.CorrelatedRecord{
+		rowRecord, firstGenericRecord, secondGenericRecord, commitRecord,
+	} {
+		if event.Next == nil || event.Next.CorrelatedRecord != expected {
+			t.Fatalf("next event = %+v, want record at LSN %s", event.Next, expected.LSN.ToStr())
+		}
+		event = *event.Next
+	}
+	if event.Next != nil {
+		t.Fatal("transaction chain should end at the commit record")
+	}
+}
+
+func TestAddEventsFallsBackAfterGenericBacktrackingLSNJump(t *testing.T) {
+	beginRecord := beginCorrelatedRecord("tx-generic-jump", utils.LSN{P1: 1})
+	jumpLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 8},
+		PreviousRecord: beginRecord.LogRecord,
+	}
+	genericLogRecord := &LDF.Record{
+		CurrentLSN:     utils.LSN{P1: 4},
+		PreviousRecord: jumpLogRecord,
+		Generic_LOP:    &LDF.Generic_LOP{},
+	}
+	genericRecord := &correlation.CorrelatedRecord{
+		LSN:       genericLogRecord.CurrentLSN,
+		TxID:      "0000:00000000",
+		Operation: "LOP_GENERIC",
+		LogRecord: genericLogRecord,
+	}
+	timeline := Timeline{}
+
+	timeline.AddEvents(correlation.CorrelationEngine{
+		ByLSN: map[utils.LSN]*correlation.CorrelatedRecord{
+			beginRecord.LSN:   beginRecord,
+			genericRecord.LSN: genericRecord,
+		},
+		ByTxID: map[string][]*correlation.CorrelatedRecord{
+			"tx-generic-jump": {beginRecord},
+		},
+	}, map[uint32]*page.Page{}, map[uint32]struct {
+		ObjectId int32
+		Name     string
+	}{}, TableRows{}, nil)
+
+	if timeline.events[0].Next == nil ||
+		timeline.events[0].Next.CorrelatedRecord != genericRecord {
+		t.Fatal("generic record should fall back to the closest earlier event after an LSN jump")
+	}
+}
+
 func TestAddEventsKeepsUnmappedRowRecordInChain(t *testing.T) {
 	beginRecord := beginCorrelatedRecord("tx-2", utils.LSN{P1: 1})
 	rowRecord := &correlation.CorrelatedRecord{
@@ -120,6 +331,39 @@ func TestAddEventsKeepsBeginRecordWithoutRowID(t *testing.T) {
 	}
 	if event := timeline.events[0]; event.CorrelatedRecord != beginRecord || event.Next != nil {
 		t.Errorf("expected unlinked begin event, got %+v", event)
+	}
+}
+
+func TestAddEventsReportsRecordsNotRepresentedInTimeline(t *testing.T) {
+	beginRecord := beginCorrelatedRecord("tx-4", utils.LSN{P1: 1})
+	missingRecord := &correlation.CorrelatedRecord{
+		LSN:       utils.LSN{P1: 2},
+		TxID:      "tx-without-begin",
+		Operation: "LOP_MODIFY",
+	}
+	timeline := Timeline{}
+
+	output := captureTimelineOutput(t, func() {
+		timeline.AddEvents(correlation.CorrelationEngine{
+			ByLSN: map[utils.LSN]*correlation.CorrelatedRecord{
+				beginRecord.LSN:   beginRecord,
+				missingRecord.LSN: missingRecord,
+			},
+			ByTxID: map[string][]*correlation.CorrelatedRecord{
+				"tx-4": {beginRecord},
+			},
+		}, map[uint32]*page.Page{}, map[uint32]struct {
+			ObjectId int32
+			Name     string
+		}{}, TableRows{}, nil)
+	})
+
+	if !strings.Contains(output, missingRecord.LSN.ToStr()) ||
+		!strings.Contains(output, "LOP_MODIFY") {
+		t.Errorf("missing-record warning not reported:\n%s", output)
+	}
+	if len(timeline.events) != 1 || timeline.events[0].Next != nil {
+		t.Errorf("unlinked record should be reported, not added as an event: %+v", timeline.events)
 	}
 }
 
