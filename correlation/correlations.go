@@ -4,8 +4,11 @@ import (
 	LDF "MSSQLParser/ldf"
 	"MSSQLParser/utils"
 	"fmt"
+	"slices"
 	"time"
 )
+
+type CorrelationRecords []*CorrelatedRecord
 
 type CorrelatedRecord struct {
 	LSN       utils.LSN
@@ -27,6 +30,27 @@ type CorrelationEngine struct {
 	ByXactID   map[uint32][]*CorrelatedRecord
 	ByPage     map[uint32][]*CorrelatedRecord
 	ByObjectID map[int32][]*CorrelatedRecord
+}
+
+func (records CorrelationRecords) SortByLSN() {
+	slices.SortFunc(records, func(a, b *CorrelatedRecord) int {
+		if a == nil {
+			if b == nil {
+				return 0
+			}
+			return 1
+		}
+		if b == nil {
+			return -1
+		}
+		if a.LSN.IsLess(b.LSN) {
+			return -1
+		}
+		if b.LSN.IsLess(a.LSN) {
+			return 1
+		}
+		return 0
+	})
 }
 
 func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdToObjectId map[uint64]int32) {
@@ -82,6 +106,8 @@ func (ce *CorrelationEngine) CorrelateRecords(records LDF.Records, partitionIdTo
 		} else if record.Lop_Begin != nil {
 			cr.Timestamp = utils.DateTimeToTime(record.Lop_Begin.BeginTime[:])
 			cr.XactID = record.Lop_Begin.XactID
+		} else if record.Lop_Begin_CKPT != nil {
+			cr.Timestamp = utils.DateTimeToTime(record.Lop_Begin_CKPT.BeginTime[:])
 		} else if record.Lop_End_CKPT != nil {
 			cr.Timestamp = utils.DateTimeToTime(record.Lop_End_CKPT.EndTime[:])
 		} else if record.Lop_Commit != nil {
