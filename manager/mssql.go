@@ -378,6 +378,25 @@ func (PM ProcessManager) ExportTables(selectedTableRows []int) {
 
 }
 
+// ExportTimelines writes each built timeline using the configured exporter.
+func (PM ProcessManager) ExportTimelines() error {
+	if len(PM.Timelines) == 0 {
+		return fmt.Errorf("no timelines are available to export")
+	}
+	for databaseID, databaseTimeline := range PM.Timelines {
+		database, ok := PM.Databases[databaseID]
+		if !ok {
+			return fmt.Errorf("no database found for timeline %q", databaseID)
+		}
+		sourceFilename := filepath.Base(database.Fname)
+		sourceName := strings.TrimSuffix(sourceFilename, filepath.Ext(sourceFilename))
+		if err := PM.Exporter.ExportTimeline(sourceName, database.Name, databaseTimeline); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (PM ProcessManager) ExportLogRecords() error {
 	if !PM.Exporter.IncludeLogRecords {
 		return nil
@@ -398,6 +417,10 @@ func (PM ProcessManager) ExportLogRecords() error {
 
 func (PM *ProcessManager) Correlate() {
 	for guid, database := range PM.Databases {
+		if database.LogDB == nil {
+			continue
+		}
+
 		logRecords := database.LogDB.GetRecords()
 		engine := correlation.CorrelationEngine{}
 		engine.CorrelateRecords(logRecords, database.PartitionIdToObjectID)
