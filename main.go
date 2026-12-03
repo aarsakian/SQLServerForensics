@@ -106,6 +106,16 @@ func validateLogRecordExport(exportLogRecords bool, exportPath string, ldbfile s
 	return nil
 }
 
+func validateTimelineExport(exportTimeline bool, exportPath string) error {
+	if !exportTimeline {
+		return nil
+	}
+	if exportPath == "" {
+		return fmt.Errorf("exporttimeline requires -export")
+	}
+	return nil
+}
+
 func validateTableProcessingFlags(processTables bool, requiredFlags ...string) error {
 	if processTables || len(requiredFlags) == 0 {
 		return nil
@@ -189,6 +199,7 @@ func main() {
 
 	exportPath := flag.String("export", "", "export tables to selected path")
 	exportFormat := flag.String("format", "", "select format to export (csv|html|xlsx)")
+	exportTimeline := flag.Bool("exporttimeline", false, "export timeline graphs as HTML")
 
 	exportIndex := flag.Bool("exportindex", false, "export table indexes")
 	exportSchema := flag.Bool("exportschema", false, "export table schema")
@@ -222,6 +233,10 @@ func main() {
 
 	os.Args = normalizeLogFlagArgs(os.Args)
 	flag.Parse()
+
+	timelineOnlyExport := *exportTimeline && *exportFormat == "" &&
+		!*exportIndex && !*exportSchema && !*exportBlob && !*exportLogRecords &&
+		!*rowPageInfo && !*rowLogInfo
 
 	var tableProcessingFlags []string
 	if *tablenames != "" {
@@ -257,7 +272,7 @@ func main() {
 	if *tabletype != "" {
 		tableProcessingFlags = append(tableProcessingFlags, "-tabletype")
 	}
-	if *exportPath != "" && !*exportLogRecords {
+	if *exportPath != "" && !*exportLogRecords && !timelineOnlyExport {
 		tableProcessingFlags = append(tableProcessingFlags, "-export")
 	}
 	if *exportIndex {
@@ -268,6 +283,9 @@ func main() {
 	}
 	if *exportBlob {
 		tableProcessingFlags = append(tableProcessingFlags, "-exportblob")
+	}
+	if *exportTimeline {
+		tableProcessingFlags = append(tableProcessingFlags, "-exporttimeline")
 	}
 	if *rowPageInfo {
 		tableProcessingFlags = append(tableProcessingFlags, "-rowpageinfo")
@@ -319,12 +337,12 @@ func main() {
 		log.Fatalf("invalid sort by lsn value %s allowed values are all|allocunit", *sortByLSN)
 	}
 
-	if *exportPath != "" && *exportFormat != "csv" &&
+	if *exportPath != "" && !timelineOnlyExport && *exportFormat != "csv" &&
 		*exportFormat != "html" && *exportFormat != "xlsx" && !*exportBlob {
 		log.Fatalf("invalid export format %s currently only csv, html, and xlsx are supported", *exportFormat)
 	}
 
-	if *exportPath != "" && *exportFormat != "csv" && *exportFormat != "html" && *exportFormat != "xlsx" && !*exportBlob {
+	if *exportPath != "" && !timelineOnlyExport && *exportFormat != "csv" && *exportFormat != "html" && *exportFormat != "xlsx" && !*exportBlob {
 		log.Fatalf("export path is set but invalid export format %s currently only csv, html, and xlsx are supported", *exportFormat)
 	}
 
@@ -346,6 +364,10 @@ func main() {
 
 	if err := validateLogRecordExport(*exportLogRecords, *exportPath, *ldbfile,
 		*evidencefile, *physicalDrive, *sourcedir); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := validateTimelineExport(*exportTimeline, *exportPath); err != nil {
 		log.Fatal(err)
 	}
 
@@ -407,7 +429,7 @@ func main() {
 	}
 
 	// Export path requires format to be specified
-	if *exportPath != "" && *exportFormat == "" {
+	if *exportPath != "" && *exportFormat == "" && !timelineOnlyExport {
 		log.Fatalf("export path is set but -format flag is not specified (valid formats: csv|html|xlsx)")
 	}
 
@@ -717,7 +739,14 @@ func main() {
 		pm.ProcessTablesSystemInfo()
 	}
 
-	pm.ExportTables(selectedTableRowsInt)
+	if !timelineOnlyExport {
+		pm.ExportTables(selectedTableRowsInt)
+	}
+	if *exportTimeline {
+		if err := pm.ExportTimelines(); err != nil {
+			log.Fatal(err)
+		}
+	}
 	if err := pm.ExportLogRecords(); err != nil {
 		log.Fatal(err)
 	}
