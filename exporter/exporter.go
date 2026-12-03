@@ -3,8 +3,10 @@ package exporter
 import (
 	"MSSQLParser/db"
 	"MSSQLParser/db/tables"
+	"MSSQLParser/timeline"
 	"MSSQLParser/utils"
 	"embed"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -173,6 +175,44 @@ func (exp Exporter) CreateExportPath(databaseName string, dbName string, tableTy
 	}
 	return expPath
 
+}
+
+func (exp Exporter) ExportTimeline(sourceName string, databaseName string, tm *timeline.Timeline) error {
+	if exp.Path == "" {
+		return fmt.Errorf("timeline export requires an export path")
+	}
+	if tm == nil {
+		return fmt.Errorf("timeline export requires a timeline")
+	}
+
+	sourceFolder := sanitizeDatabaseFolder(sourceName)
+	databaseFolder := sanitizeDatabaseFolder(databaseName)
+	if sourceFolder == "" || databaseFolder == "" {
+		return fmt.Errorf("timeline export requires valid source and database names")
+	}
+	outputDir := filepath.Join(exp.Path, sourceFolder, databaseFolder)
+	if err := os.MkdirAll(outputDir, 0750); err != nil {
+		return fmt.Errorf("create timeline export directory %s: %w", outputDir, err)
+	}
+
+	outputPath := filepath.Join(outputDir, "timeline.html")
+	file, err := os.Create(outputPath)
+	if err != nil {
+		return fmt.Errorf("create timeline export %s: %w", outputPath, err)
+	}
+	if err := tm.RenderHTML(file); err != nil {
+		closeErr := file.Close()
+		if closeErr != nil {
+			return fmt.Errorf("render timeline %s: %v; close file: %w", outputPath, err, closeErr)
+		}
+		return fmt.Errorf("render timeline %s: %w", outputPath, err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close timeline export %s: %w", outputPath, err)
+	}
+
+	fmt.Printf("Exported timeline to %s\n", outputPath)
+	return nil
 }
 
 func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnames []string,
