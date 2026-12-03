@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction timeline</title>
+<style>
+body { color: #1f2937; font: 14px system-ui, sans-serif; margin: 24px; }
+h1 { font-size: 1.4rem; }
+.timeline-scroll { overflow-x: auto; }
+.timeline { min-width: 900px; }
+.axis { border-bottom: 1px solid #9ca3af; height: 34px; margin-left: 8px; position: relative; }
+.tick { height: 100%; position: absolute; }
+.tick::before { background: #9ca3af; content: ""; height: 6px; left: 50%; position: absolute; top: 28px; width: 1px; }
+.tick-label { color: #4b5563; left: 0; position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+.event-row { margin: 7px 0; }
+.track { background: #f3f4f6; height: 32px; position: relative; }
+.event-bar { border-radius: 4px; box-sizing: border-box; color: #fff; height: 28px; left: 0; min-width: 3px; overflow: hidden; padding: 5px 8px; position: absolute; text-overflow: ellipsis; top: 2px; white-space: nowrap; }
+.insert { background: #16803c; }
+.modify { background: #2563eb; }
+.delete { background: #dc2626; }
+.other { background: #6b7280; }
+.legend { display: flex; gap: 16px; list-style: none; margin: 0 0 16px; padding: 0; }
+.legend li { align-items: center; display: flex; gap: 6px; }
+.legend-swatch { border-radius: 3px; height: 12px; width: 12px; }
+.untimed { border-left: 3px solid #9ca3af; margin: 8px 0; padding: 4px 10px; }
+.untimed .event-bar { display: inline-block; height: auto; max-width: 100%; position: static; }
+.empty { color: #6b7280; padding: 16px 0; }
+</style>
+</head>
+<body>
+<h1>Transaction timeline</h1>
+<ul class="legend">
+  <li><span class="legend-swatch insert"></span>Insert</li>
+  <li><span class="legend-swatch modify"></span>Modify</li>
+  <li><span class="legend-swatch delete"></span>Delete</li>
+  <li><span class="legend-swatch other"></span>Other</li>
+</ul>
+{{if .Events}}
+<div class="timeline-scroll">
+  <div class="timeline">
+    <div class="axis">
+      {{range .Ticks}}<div class="tick" style="left: {{printf "%.4f" .Position}}%"><span class="tick-label">{{.Label}}</span></div>{{end}}
+    </div>
+    {{range .Events}}
+    <div class="event-row">
+      <div class="track">
+        <div class="event-bar {{.ActionClass}}" style="left: {{printf "%.4f" .LeftPercent}}%; width: {{printf "%.4f" .WidthPercent}}%" title="{{.Tooltip}}">{{.Description}}</div>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</div>
+{{else}}
+<p class="empty">No timestamped events to display.</p>
+{{end}}
+{{if .UntimedEvents}}
+<h2>Events without timestamps</h2>
+{{range .UntimedEvents}}
+<div class="untimed"><span class="event-bar {{.ActionClass}}" title="{{.Tooltip}}">{{.Description}}</span></div>
+{{end}}
+{{end}}
+</body>
+</html>
