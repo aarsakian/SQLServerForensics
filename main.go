@@ -92,6 +92,13 @@ func validateRowLogInfo(rowLogInfo bool, showTableContent bool, exportPath strin
 	return nil
 }
 
+func validateRowLinkedLogInfo(rowLinkedLogInfo bool, showTableContent bool, exportPath string) error {
+	if rowLinkedLogInfo && exportPath == "" && !showTableContent {
+		return fmt.Errorf("rowlinkedoginfo requires -showcontent or an export path")
+	}
+	return nil
+}
+
 func validateLogRecordExport(exportLogRecords bool, exportPath string, ldbfile string,
 	evidencefile string, physicalDrive int, sourcedir string) error {
 	if !exportLogRecords {
@@ -206,6 +213,7 @@ func main() {
 	exportLogRecords := flag.Bool("exportlogrecords", false, "export all LDF records as a standalone table")
 	rowPageInfo := flag.Bool("rowpageinfo", false, "show page and slot information with -showcontent and include it in exports")
 	rowLogInfo := flag.Bool("rowloginfo", false, "show log-correlation information with -showcontent and include it in exports")
+	rowLinkedLogInfo := flag.Bool("rowlinkedloginfo", false, "show linked log-correlation information with -showcontent and include it in exports")
 	exportBlob := flag.Bool("exportblob", false,
 		"export blobs (will be exported to a folder blobs under the database name, file extension is blob)")
 
@@ -293,6 +301,10 @@ func main() {
 	if *rowLogInfo {
 		tableProcessingFlags = append(tableProcessingFlags, "-rowloginfo")
 	}
+
+	if *rowLinkedLogInfo {
+		tableProcessingFlags = append(tableProcessingFlags, "-rowlinkedloginfo")
+	}
 	if *raw {
 		tableProcessingFlags = append(tableProcessingFlags, "-showraw")
 	}
@@ -359,6 +371,10 @@ func main() {
 	}
 
 	if err := validateRowLogInfo(*rowLogInfo, *showTableContent, *exportPath); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := validateRowLinkedLogInfo(*rowLinkedLogInfo, *showTableContent, *exportPath); err != nil {
 		log.Fatal(err)
 	}
 
@@ -685,7 +701,7 @@ func main() {
 		*showLDF, *tabletype, *raw, strings.Split(*colnames, ","),
 		*exportFormat, *exportBlob, *exportPath, *exportIndex,
 		*exportSchema, *rowPageInfo, *rowLogInfo,
-		*sortByLSN, *walkpageLSN, *walkLSN, *rowPageInfo, *rowLogInfo, *showPageLDF)
+		*sortByLSN, *walkpageLSN, *walkLSN, *rowLinkedLogInfo, *showPageLDF)
 	pm.Exporter.IncludeLogRecords = *exportLogRecords
 
 	pm.TableConfiguration = manager.TableProcessorConfiguration{
