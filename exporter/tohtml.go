@@ -20,15 +20,15 @@ import (
 )
 
 type HTMLExporter struct {
-	Path             string
-	SourceFilename   string
-	DatabaseName     string
-	IncludePageInfo  bool
-	IncludeLogInfo   bool
-	IncludeLinkedRow bool
+	Path              string
+	SourceFilename    string
+	DatabaseName      string
+	IncludePageInfo   bool
+	IncludeLogInfo    bool
+	IncludeLinkedRow  bool
 	IsLogRecordExport bool
-	LinkedRowHeaders []string
-	Templates        map[string]*template.Template
+	LinkedRowHeaders  []string
+	Templates         map[string]*template.Template
 }
 
 type rowTemplateData struct {
@@ -40,15 +40,15 @@ type rowTemplateData struct {
 }
 
 type tableTemplateData struct {
-	Headers     []string
-	PrevPage    string
-	NextPage    string
-	CurPage     string
-	Name        string
-	SourceFile  string
-	Database    string
-	IsPaginated bool
-	PageCount   string
+	Headers           []string
+	PrevPage          string
+	NextPage          string
+	CurPage           string
+	Name              string
+	SourceFile        string
+	Database          string
+	IsPaginated       bool
+	PageCount         string
 	IsLogRecordExport bool
 }
 
@@ -172,7 +172,7 @@ func (h HTMLExporter) WriteRecords(wg *sync.WaitGroup, records <-chan utils.Reco
 		data.IsPaginated = false
 
 		linkedRowPage := ""
-		if len(record.LinkedLogRecords) > 0 {
+		if h.IncludeLinkedRow && len(record.LinkedLogRecords) > 0 {
 			if len(record.PageInfo) != 2 {
 				log.Fatal("linked row is missing page ID or slot ID")
 			}
