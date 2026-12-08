@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"io"
-	"sort"
 	"strings"
 	"time"
 )
@@ -13,20 +12,16 @@ import (
 //go:embed templates/timeline.html.tmpl
 var timelineTemplateFS embed.FS
 
-const axisTickCount = 5
-
 type timelineTemplateData struct {
-	Events       []timelineTemplateEvent
-	UntimedEvents []timelineTemplateEvent
-	Ticks        []timelineAxisTick
+	Events []timelineTemplateEvent
+	Ticks  []timelineAxisTick
 }
 
 type timelineTemplateEvent struct {
-	Description  string
-	ActionClass  string
-	Tooltip      string
-	LeftPercent  float64
-	WidthPercent float64
+	Description     []string
+	ActionClass     string
+	Tooltip         string
+	PositionPercent float64
 }
 
 type timelineAxisTick struct {
@@ -40,8 +35,8 @@ type timelineEventInterval struct {
 	end   time.Time
 }
 
-// RenderHTML writes the timeline as an HTML graph. Each event bar spans from
-// its transaction root timestamp to the event timestamp.
+// RenderHTML writes the timeline as an HTML graph with fixed-width event bars
+// positioned at each event timestamp.
 func (tm *Timeline) RenderHTML(w io.Writer) error {
 	if tm == nil {
 		return fmt.Errorf("render timeline: nil timeline")
@@ -60,85 +55,83 @@ func (tm *Timeline) RenderHTML(w io.Writer) error {
 
 func (tm *Timeline) templateData() timelineTemplateData {
 	data := timelineTemplateData{
-		Events:        make([]timelineTemplateEvent, 0, len(tm.events)),
-		UntimedEvents: make([]timelineTemplateEvent, 0),
+		Events: make([]timelineTemplateEvent, 0, len(tm.events)),
 	}
-	intervals := make([]timelineEventInterval, 0, len(tm.events))
+	points := make([]timelineEventInterval, 0, len(tm.events))
+
 	var minTime, maxTime time.Time
+	var eventInterval timelineEventInterval
 
-	addInterval := func(event *Event, start, end time.Time) {
-		if end.IsZero() {
-			data.UntimedEvents = append(data.UntimedEvents, newTimelineTemplateEvent(event))
-			return
+	addEvent := func(event *Event) {
+		if event.CorrelatedRecord != nil && event.CorrelatedRecord.LogRecord != nil &&
+			(event.CorrelatedRecord.LogRecord.Lop_Begin != nil || event.CorrelatedRecord.LogRecord.Lop_Begin_CKPT != nil) {
+			eventInterval = timelineEventInterval{event: event, start: event.Timestamp}
 		}
-		if start.IsZero() {
-			start = end
+		for event.Next != nil {
+
+			if event.CorrelatedRecord != nil && event.CorrelatedRecord.LogRecord != nil &&
+				(event.CorrelatedRecord.LogRecord.Lop_Commit != nil || event.CorrelatedRecord.LogRecord.Lop_End_CKPT != nil) {
+				eventInterval.end = event.Timestamp
+			}
+			event = event.Next
+
 		}
-		if end.Before(start) {
-			start, end = end, start
+
+		if minTime.IsZero() || eventInterval.start.Before(minTime) {
+			minTime = event.Timestamp
 		}
-		intervals = append(intervals, timelineEventInterval{event: event, start: start, end: end})
-		if minTime.IsZero() || start.Before(minTime) {
-			minTime = start
+		if maxTime.IsZero() || eventInterval.end.After(maxTime) {
+			maxTime = event.Timestamp
 		}
-		if maxTime.IsZero() || end.After(maxTime) {
-			maxTime = end
-		}
+		points = append(points, eventInterval)
 	}
 
-	for idx := range tm.events {
-		root := &tm.events[idx]
-		for event := root; event != nil; event = event.Next {
-			addInterval(event, root.Timestamp, event.Timestamp)
-		}
+	for _, event := range tm.events {
+		addEvent(&event)
 	}
 
-	sort.SliceStable(intervals, func(i, j int) bool {
-		return intervals[i].end.Before(intervals[j].end)
-	})
-	if len(intervals) == 0 {
+	if len(points) == 0 {
 		return data
 	}
 
+	eventStart := minTime
+	eventEnd := maxTime
 	if minTime.Equal(maxTime) {
 		minTime = minTime.Add(-time.Second)
 		maxTime = maxTime.Add(time.Second)
 	}
 	timeRange := maxTime.Sub(minTime)
 
-	for _, interval := range intervals {
-		eventData := newTimelineTemplateEvent(interval.event)
-		eventData.LeftPercent = timelinePercent(interval.start.Sub(minTime), timeRange)
-		eventData.WidthPercent = timelinePercent(interval.end.Sub(interval.start), timeRange)
+	for _, point := range points {
+		eventData := newTimelineTemplateEvent(point.event)
+		eventData.PositionPercent = timelinePercent(point.start.Sub(minTime), timeRange)
 		data.Events = append(data.Events, eventData)
 	}
 
-	data.Ticks = make([]timelineAxisTick, axisTickCount)
-	tickFormat := "15:04:05.000"
-	if maxTime.Sub(minTime) >= 24*time.Hour {
-		tickFormat = "2006-01-02 15:04"
-	}
-	for idx := range data.Ticks {
-		position := float64(idx) * 100 / float64(axisTickCount-1)
-		tickTime := minTime.Add(time.Duration(float64(timeRange) * float64(idx) / float64(axisTickCount-1)))
-		data.Ticks[idx] = timelineAxisTick{
-			Label:    tickTime.Format(tickFormat),
-			Position: position,
+	if eventStart.Equal(eventEnd) {
+		data.Ticks = []timelineAxisTick{{
+			Label:    "Event time: " + eventStart.Format(time.RFC3339Nano),
+			Position: 50,
+		}}
+	} else {
+		data.Ticks = []timelineAxisTick{
+			{Label: "Start: " + eventStart.Format(time.RFC3339Nano), Position: 0},
+			{Label: "End: " + eventEnd.Format(time.RFC3339Nano), Position: 100},
 		}
 	}
 	return data
 }
 
 func newTimelineTemplateEvent(event *Event) timelineTemplateEvent {
-	label := event.label()
+	labels := event.getTransactionInfo()
 	timestamp := "time unavailable"
 	if !event.Timestamp.IsZero() {
 		timestamp = event.Timestamp.Format(time.RFC3339Nano)
 	}
 	return timelineTemplateEvent{
-		Description: label,
-		ActionClass: timelineActionClass(label),
-		Tooltip:     label + " — " + timestamp,
+		Description: labels,
+		ActionClass: "", //timelineActionClass(labels),
+		Tooltip:     labels[0] + " — " + timestamp,
 	}
 }
 
