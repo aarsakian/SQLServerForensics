@@ -51,6 +51,16 @@ func (e Event) label() string {
 	return "Event"
 }
 
+func (e *Event) getTransactionInfo() []string {
+	transactions := []string{e.label()}
+	e = e.Next
+	for e != nil {
+		transactions = append(transactions, e.label())
+		e = e.Next
+	}
+	return transactions
+}
+
 func (e Event) showDetails(indent string) {
 	if e.CorrelatedRecord != nil {
 		fmt.Print(indent)
