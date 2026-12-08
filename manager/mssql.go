@@ -60,9 +60,9 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 	skippedTableRows int, selectedTableRows []int, showcarved bool, showTableLDF bool,
 	showLDF bool, tabletype string, raw bool, colnames []string,
 	exportFormat string, exportBlob bool, exportPath string, exportIndex bool,
-	exportSchema bool, exportPageInfo bool, rowLogInfo bool,
+	exportSchema bool, rowPageInfo bool, rowLogInfo bool,
 	sortByLSN string,
-	walkpageLSN string, walkLSN string, showRowPageInfo bool, showRowLogInfo bool, showPageLDF bool) {
+	walkpageLSN string, walkLSN string, rowLinkedLogInfo bool, showPageLDF bool) {
 
 	PM.Timelines = make(map[string]*timeline.Timeline)
 
@@ -84,8 +84,9 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 		ShowTableIndex:      showTableIndex,
 		ShowPageStats:       showPageStats,
 		ShowPageLDF:         showPageLDF,
-		ShowRowPageInfo:     showRowPageInfo,
-		ShowRowLogInfo:      showRowLogInfo,
+		ShowRowPageInfo:     rowPageInfo,
+		ShowRowLogInfo:      rowLogInfo,
+		ShowLinkedLogInfo:   rowLinkedLogInfo,
 		ShowIndex:           showIndex,
 		ShowTimeline:        showTimeline,
 		ToTableRow:          toTableRow,
@@ -103,16 +104,17 @@ func (PM *ProcessManager) Initialize(showDBInfo bool, showGamExtents bool, showS
 	}
 
 	PM.Exporter = exporter.Exporter{
-		Format:      exportFormat,
-		Blobs:       exportBlob,
-		Path:        exportPath,
-		Index:       exportIndex,
-		Schema:      exportSchema,
-		PageInfo:    exportPageInfo,
-		LogInfo:     rowLogInfo,
-		FromRow:     skippedTableRows,
-		ToRow:       toTableRow,
-		RowRangeSet: skippedTableRows != 0 || toTableRow != -1,
+		Format:        exportFormat,
+		Blobs:         exportBlob,
+		Path:          exportPath,
+		Index:         exportIndex,
+		Schema:        exportSchema,
+		PageInfo:      rowPageInfo,
+		LogInfo:       rowLogInfo,
+		LinkedLogInfo: rowLinkedLogInfo,
+		FromRow:       skippedTableRows,
+		ToRow:         toTableRow,
+		RowRangeSet:   skippedTableRows != 0 || toTableRow != -1,
 	}
 
 }
