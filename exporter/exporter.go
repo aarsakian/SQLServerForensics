@@ -25,17 +25,18 @@ type Writer interface {
 }
 
 type Exporter struct {
-	Format        string
-	Blobs         bool
-	Path          string
-	Index         bool
-	Schema        bool
-	PageInfo      bool
-	LogInfo       bool
+	Format            string
+	Blobs             bool
+	Path              string
+	Index             bool
+	Schema            bool
+	PageInfo          bool
+	LogInfo           bool
+	LinkedLogInfo     bool
 	IncludeLogRecords bool
-	FromRow       int
-	ToRow         int
-	RowRangeSet   bool
+	FromRow           int
+	ToRow             int
+	RowRangeSet       bool
 }
 
 func (exp Exporter) exportHeaders(headers []string) []string {
@@ -49,6 +50,9 @@ func (exp Exporter) exportHeaders(headers []string) []string {
 	}
 	if exp.PageInfo {
 		result = append(result, "page Id : Slot Number")
+	}
+	if exp.LinkedLogInfo {
+		result = append(result, "Log-based linked row")
 	}
 	return result
 }
@@ -225,10 +229,11 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 	var writer Writer
 	var indexFile *os.File
 	htmlExporter := HTMLExporter{
-		SourceFilename: sourceFilename,
-		DatabaseName:   databaseName,
-		IncludePageInfo: exp.PageInfo,
-		IncludeLogInfo:  exp.LogInfo,
+		SourceFilename:   sourceFilename,
+		DatabaseName:     databaseName,
+		IncludePageInfo:  exp.PageInfo,
+		IncludeLogInfo:   exp.LogInfo,
+		IncludeLinkedRow: exp.LinkedLogInfo,
 	}
 	tocRowsByType := make(map[string][]tocTable)
 	var tocTypeOrder []string
@@ -289,14 +294,12 @@ func (exp Exporter) Export(expWg *sync.WaitGroup, selectedTableRow []int, colnam
 				htmlExporter.LinkedRowHeaders = append(htmlExporter.LinkedRowHeaders, "log information")
 			}
 			for _, row := range table.Rows {
-				if row != nil && (row.PrevRow != nil || row.ForwardRow != nil) {
+				if exp.LinkedLogInfo && row != nil && (row.PrevRow != nil || row.ForwardRow != nil) {
 					hasLinkedRows = true
 					break
 				}
 			}
-			if hasLinkedRows {
-				headers = append(headers, "Log-based linked row")
-			}
+
 		}
 
 		switch exp.Format {
