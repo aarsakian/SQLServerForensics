@@ -29,6 +29,7 @@ type Reporter struct {
 	ShowPageLDF         bool
 	ShowRowPageInfo     bool
 	ShowRowLogInfo      bool
+	ShowLinkedLogInfo   bool
 	ShowIndex           bool
 	ToTableRow          int
 	SkippedTableRows    int
@@ -215,7 +216,7 @@ func (rp Reporter) ShowTableInfo(wg *sync.WaitGroup, tables <-chan *db.Table) {
 		table.Show(rp.ShowTableSchema, rp.ShowTableContent, rp.ShowTableAllocation, rp.ShowTableIndex,
 			rp.TableType, rp.ToTableRow, rp.SkippedTableRows,
 			rp.SelectedTableRows, rp.ShowCarved, rp.ShowTableLDF,
-			rp.ShowColNames, rp.Raw, rp.ShowRowPageInfo, rp.ShowRowLogInfo)
+			rp.ShowColNames, rp.Raw, rp.ShowRowPageInfo, rp.ShowRowLogInfo, rp.ShowLinkedLogInfo)
 
 	}
 }
