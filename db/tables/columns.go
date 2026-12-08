@@ -119,7 +119,7 @@ func (row *Row) AddRow(record *LDF.Record, tableSchema []Column) {
 func (row *Row) UpdateWithLoggedContent(colMap ColMap, record *LDF.Record) {
 	if row.LSN.Equals(record.CurrentLSN) {
 		row.LoggedOperation += fmt.Sprintf("Inserted at %s commited at %s", record.GetBeginCommitDate(), record.GetEndCommitDate())
-		row.ColMap = colMap
+		//row.ColMap = colMap
 		return
 	} else if row.LSN.IsLess(record.CurrentLSN) {
 		for row.ForwardRow != nil {
