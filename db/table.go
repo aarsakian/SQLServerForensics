@@ -513,7 +513,7 @@ func (table Table) printTableInfo() {
 func (table Table) Show(showSchema bool, showContent bool,
 	showAllocation string, showIndex bool, tabletype string, showtorow int, skiprows int,
 	showrows []int, showcarved bool, showtableldf bool, showcolnames []string, showrawdata bool,
-	showRowPageInfo bool, showRowLogInfo bool) {
+	showRowPageInfo, showRowLogInfo, showRowLinkedLogInfo bool) {
 	//the order of presentation
 	table.sortByColOrder()
 
@@ -526,9 +526,9 @@ func (table Table) Show(showSchema bool, showContent bool,
 	if showContent {
 
 		fmt.Printf("(l) - logged (c) - carved\n")
-		table.printHeader(showcolnames, showtableldf, showRowPageInfo, showRowLogInfo)
+		table.printHeader(showcolnames, showtableldf, showRowPageInfo, showRowLogInfo, showRowLinkedLogInfo)
 		table.printData(showtorow, skiprows, showrows, showcarved, showtableldf, showcolnames, showrawdata,
-			showRowPageInfo, showRowLogInfo)
+			showRowPageInfo, showRowLogInfo, showRowLinkedLogInfo)
 		table.cleverPrintData()
 	}
 	if showtableldf {
@@ -794,7 +794,7 @@ func (table *Table) SetIndexType() {
 
 }
 
-func (table Table) printHeader(showcolnames []string, showldf bool, showRowPageInfo bool, showRowLogInfo bool) {
+func (table Table) printHeader(showcolnames []string, showldf, showRowPageInfo, showRowLogInfo, showRowLinkedLogInfo bool) {
 	for _, c := range table.Schema {
 		if len(showcolnames) == 0 {
 			fmt.Printf("%s ", c.Name)
@@ -814,6 +814,11 @@ func (table Table) printHeader(showcolnames []string, showldf bool, showRowPageI
 	if showRowPageInfo {
 		fmt.Printf("page Id : Slot Number ")
 	}
+
+	if showRowLinkedLogInfo {
+		fmt.Print("Log-based linked row")
+	}
+
 	fmt.Printf("\n")
 }
 
@@ -896,8 +901,8 @@ func (table Table) cleverPrintData() {
 }
 
 func (table Table) printData(showtorow int, skiprows int,
-	showrows []int, showcarved bool, showldf bool, showcolnames []string, showrawdata bool,
-	showRowPageInfo bool, showRowLogInfo bool) {
+	showrows []int, showcarved bool, showldf bool, showcolnames []string, showrawdata,
+	showRowPageInfo, showRowLogInfo, showRowLinkedLogInfo bool) {
 	for idx, row := range table.Rows { // when no rder check?
 		locatedRow := true
 
@@ -968,6 +973,15 @@ func (table Table) printData(showtorow int, skiprows int,
 		}
 		if showRowPageInfo {
 			fmt.Printf("%d:%d ", row.RowId.PageId, row.RowId.SlotNumber)
+		}
+
+		if showRowLinkedLogInfo {
+
+			frow := row.ForwardRow
+			for frow != nil {
+				fmt.Printf("->L ")
+				frow = frow.ForwardRow
+			}
 		}
 
 		fmt.Printf("\n")
