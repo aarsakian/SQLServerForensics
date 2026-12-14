@@ -67,21 +67,22 @@ func (tm *Timeline) templateData() timelineTemplateData {
 			(event.CorrelatedRecord.LogRecord.Lop_Begin != nil || event.CorrelatedRecord.LogRecord.Lop_Begin_CKPT != nil) {
 			eventInterval = timelineEventInterval{event: event, start: event.Timestamp}
 		}
-		for event.Next != nil {
-
+		for {
 			if event.CorrelatedRecord != nil && event.CorrelatedRecord.LogRecord != nil &&
 				(event.CorrelatedRecord.LogRecord.Lop_Commit != nil || event.CorrelatedRecord.LogRecord.Lop_End_CKPT != nil) {
 				eventInterval.end = event.Timestamp
 			}
+			if event.Next == nil {
+				break
+			}
 			event = event.Next
-
 		}
 
 		if minTime.IsZero() || eventInterval.start.Before(minTime) {
-			minTime = event.Timestamp
+			minTime = eventInterval.start
 		}
 		if maxTime.IsZero() || eventInterval.end.After(maxTime) {
-			maxTime = event.Timestamp
+			maxTime = eventInterval.end
 		}
 		points = append(points, eventInterval)
 	}
