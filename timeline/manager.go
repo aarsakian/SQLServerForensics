@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"MSSQLParser/correlation"
+	mslogger "MSSQLParser/logger"
 	"MSSQLParser/page"
 	"MSSQLParser/utils"
 	"fmt"
@@ -147,10 +148,11 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 		closestEvent.Next = &genericEvent
 		addedRecords[correlatedRecord] = struct{}{}
 	}
+	recordNotAddedToTimeline := 0
 
 	for _, correlatedRecord := range recordsByLSN {
 		if correlatedRecord == nil {
-			fmt.Println("Warning: nil correlated record was not added to a timeline event")
+			mslogger.Mslogger.Warning("Warning: nil correlated record was not added to a timeline event")
 			continue
 		}
 		if _, added := addedRecords[correlatedRecord]; !added {
@@ -160,17 +162,20 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 				operationType = correlatedRecord.LogRecord.GetOperationType()
 				active = correlatedRecord.LogRecord.IsActive
 			}
-			fmt.Printf("Warning: correlated record at LSN %s (%s) %s %t was not added to a timeline event\n",
+			mslogger.Mslogger.Warning(fmt.Sprintf("Warning: correlated record at LSN %s (%s) %s %t was not added to a timeline event\n",
 				correlatedRecord.LSN.ToStr(), correlatedRecord.Operation,
-				operationType, active)
+				operationType, active))
+			recordNotAddedToTimeline++
 		}
 	}
+
+	fmt.Printf("%d correlated records were not added to a timeline event\n", recordNotAddedToTimeline)
 
 	for objectID, tableinfo := range tableInfo {
 		// Create an event for the table creation
 		t, err := time.Parse("2006-01-02 15:04:05.999", tableinfo.CreationDate)
 		if err != nil {
-			fmt.Printf("Error parsing creation date for object %d: %v\n", objectID, err)
+			mslogger.Mslogger.Error(fmt.Sprintf("Error parsing creation date for object %d: %v\n", objectID, err))
 			continue
 		}
 		event := Event{
