@@ -475,7 +475,7 @@ The timeline feature requires table processing and an LDF source. It combines:
 - The affected table object ID when the event belongs to a table
 - The affected data page and matching table row when location information is available
 
-Events are printed most recent first. Each event includes its timestamp and description, followed by the available correlated-record, page-header, table, and row details. Records without a timestamp are omitted.
+Events are printed most recent first. Each event includes its timestamp and description, followed by the available page-header, table, and row details. Records without a timestamp are omitted.
 
 ###  Page Internals Inspection 
 
