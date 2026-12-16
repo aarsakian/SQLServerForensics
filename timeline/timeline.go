@@ -62,10 +62,6 @@ func (e *Event) getTransactionInfo() []string {
 }
 
 func (e Event) showDetails(indent string) {
-	if e.CorrelatedRecord != nil {
-		fmt.Print(indent)
-		e.CorrelatedRecord.Show()
-	}
 	if e.Page != nil {
 		fmt.Printf("%sPage:\n", indent)
 		e.Page.PrintHeader(true)
