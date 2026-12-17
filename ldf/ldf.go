@@ -1,10 +1,10 @@
 package LDF
 
 import (
-	"encoding/hex"
-	"encoding/json"
 	mslogger "MSSQLParser/logger"
 	"MSSQLParser/utils"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -612,24 +612,15 @@ func (logBlock *LogBlock) ProcessRecords(bs []byte, baseOffset int64, carve bool
 			lop_insert_delete := new(LOP_INSERT_DELETE)
 
 			// here we have datarows
-			if record.GetContextType() == "LCX_HEAP" || record.GetContextType() == "LCX_CLUSTERED" {
-				lop_insert_delete.Process(bs[recordOffset:endRecordOffset])
-				record.Lop_Insert_Delete = lop_insert_delete
-			}
+
+			lop_insert_delete.Process(bs[recordOffset:endRecordOffset])
+			record.Lop_Insert_Delete = lop_insert_delete
 
 		case "LOP_MODIFY_ROW", "LOP_MODIFY_SPLIT", "LOP_MODIFY_COLUMN", "LOP_MODIFY_HEADER":
 
-			if record.GetContextType() == "LCX_HEAP" ||
-				record.GetContextType() == "LCX_CLUSTERED" ||
-				record.GetContextType() == "LCX_INDEX_LEAF" ||
-				record.GetContextType() == "LCX_INDEX_INTERMEDIATE" ||
-				record.GetContextType() == "LCX_LOB_DATA" ||
-				record.GetContextType() == "LCX_METADATA" {
-				lop_modify := new(LOP_MODIFY)
-				lop_modify.Process(bs[recordOffset:endRecordOffset])
-				record.Lop_Modify = lop_modify
-
-			}
+			lop_modify := new(LOP_MODIFY)
+			lop_modify.Process(bs[recordOffset:endRecordOffset])
+			record.Lop_Modify = lop_modify
 
 		case "LOP_BEGIN_XACT":
 			lop_begin_xact := new(LOP_BEGIN_XACT)
