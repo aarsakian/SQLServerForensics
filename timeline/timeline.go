@@ -24,29 +24,38 @@ type Event struct {
 	Row              *tables.Row
 	TableObjectID    int32
 	Next             *Event
+	Previous         *Event
 }
 
 func (e Event) Show() {
-	e.showDetails("  ")
+	//e.showDetails("  ")
 
 	for next := e.Next; next != nil; next = next.Next {
 		connector := "|-->"
-		detailIndent := "  |    "
+		//detailIndent := "  |    "
 		if next.Next == nil {
 			connector = "\\-->"
-			detailIndent = "       "
+			//	detailIndent = "       "
 		}
-		fmt.Printf("  %s %s\n", connector, next.label())
-		next.showDetails(detailIndent)
+		if !next.Timestamp.IsZero() {
+			timestamp := next.Timestamp.Format("2006-01-02 15:04:05")
+			fmt.Printf("[%s] %s %s\n", timestamp, connector, next.label())
+		} else {
+			fmt.Printf("  %s %s\n", connector, next.label())
+		}
+
+		//	next.showDetails(detailIndent)
 	}
 }
 
 func (e Event) label() string {
+	var label string
 	if e.Description != "" {
-		return e.Description
+		label = e.Description
 	}
 	if e.CorrelatedRecord != nil && e.CorrelatedRecord.Operation != "" {
-		return e.CorrelatedRecord.Operation
+		return fmt.Sprintf("%s %s %s", label, e.CorrelatedRecord.LSN.ToStr(),
+			e.CorrelatedRecord.TxID)
 	}
 	return "Event"
 }
@@ -62,10 +71,7 @@ func (e *Event) getTransactionInfo() []string {
 }
 
 func (e Event) showDetails(indent string) {
-	if e.Page != nil {
-		fmt.Printf("%sPage:\n", indent)
-		e.Page.PrintHeader(true)
-	}
+
 	if e.TableObjectID != 0 {
 		fmt.Printf("%sTable object ID: %d\n", indent, e.TableObjectID)
 	}
