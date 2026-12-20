@@ -51,13 +51,13 @@ func (e Event) Show() {
 func (e Event) label() string {
 	var label string
 	if e.Description != "" {
-		label = e.Description
+		return e.Description
 	}
 	if e.CorrelatedRecord != nil && e.CorrelatedRecord.Operation != "" {
 		return fmt.Sprintf("%s %s %s", label, e.CorrelatedRecord.LSN.ToStr(),
 			e.CorrelatedRecord.TxID)
 	}
-	return "Event"
+	return "No Event description available"
 }
 
 func (e *Event) getTransactionInfo() []string {
