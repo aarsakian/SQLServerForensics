@@ -471,11 +471,14 @@ Build and display a timeline for a processed database:
 The timeline feature requires table processing and an LDF source. It combines:
 
 - Correlated transaction-log events with timestamps
+- Transaction records grouped by transaction ID, with predecessor records recovered through log-record links
+- Unlinked generic records attached once to the closest earlier transaction root by LSN
+- Duplicate correlated records suppressed so a log record is not attached to multiple timeline events
 - Table creation events derived from table metadata
 - The affected table object ID when the event belongs to a table
 - The affected data page and matching table row when location information is available
 
-Events are printed most recent first. Each event includes its timestamp and description, followed by the available page-header, table, and row details. Records without a timestamp are omitted.
+Root events are printed most recent first. Records linked under a root are ordered by LSN, and their descriptions indicate the correlation method. Linked records without timestamps are still shown, but have no individual timestamp.
 
 ###  Page Internals Inspection 
 
