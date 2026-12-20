@@ -22,6 +22,7 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 	}, rowsByID TableRows,
 	tableInfo map[int32]struct{ CreationDate, Name string }) {
 
+	// Keep track of which correlated records have been added to the timeline
 	addedRecords := make(map[*correlation.CorrelatedRecord]struct{}, len(ce.ByLSN))
 
 	recordsByLSN := make(correlation.CorrelationRecords, 0, len(ce.ByLSN))
@@ -31,6 +32,8 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 
 	recordsByLSN.SortByLSN()
 
+	// Add events for all correlated records that are the beginning of a transaction
+	rootEventIndices := make([]int, 0)
 	for _, correlatedRecord := range recordsByLSN {
 		if correlatedRecord == nil {
 			continue
@@ -41,12 +44,14 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 			continue
 		}
 
+		rootEventIndices = append(rootEventIndices, len(tm.events))
 		tm.events = append(tm.events, tm.newCorrelatedEvent(
 			correlatedRecord, pagesByID, tablePages, rowsByID,
 		))
 		addedRecords[correlatedRecord] = struct{}{}
 	}
 
+	// Add events for all correlated records that are part of a transaction, linking them together
 	for eventIdx := range tm.events {
 		root := &tm.events[eventIdx]
 		if root.CorrelatedRecord == nil {
@@ -56,24 +61,32 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 		transactionRecords := append(correlation.CorrelationRecords(nil),
 			ce.ByTxID[root.CorrelatedRecord.TxID]...)
 		transactionLSNs := make(map[utils.LSN]struct{}, len(transactionRecords))
+		linkMethodByRecord := make(map[*correlation.CorrelatedRecord]string, len(transactionRecords))
+		//make a map of LSNs for the transaction records to avoid duplicates
 		for _, correlatedRecord := range transactionRecords {
 			if correlatedRecord != nil {
 				transactionLSNs[correlatedRecord.LSN] = struct{}{}
+				linkMethodByRecord[correlatedRecord] = "By Transaction ID"
 			}
 		}
 
+		// Add any predecessor records that are part of the transaction but not yet included in the timeline
+		//searches for transaction records that weren’t found by TxID:
 		for _, correlatedRecord := range recordsByLSN {
-			if correlatedRecord == nil || correlatedRecord.LogRecord == nil ||
-				correlatedRecord.LogRecord.Generic_LOP == nil {
-				continue
-			}
 			if _, alreadyIncluded := transactionLSNs[correlatedRecord.LSN]; alreadyIncluded {
 				continue
 			}
+			if correlatedRecord == nil || correlatedRecord.LogRecord == nil {
+				continue
 
+			}
+
+			// use previous log records to find any predecessor records that are part of the transaction
 			predecessorRecords := []*correlation.CorrelatedRecord{correlatedRecord}
 			currentLogRecord := correlatedRecord.LogRecord.PreviousRecord
 			newerLSN := correlatedRecord.LSN
+
+			// Traverse the log records backwards to find predecessor records that are part of the transaction
 			for currentLogRecord != nil {
 				previousLSN := currentLogRecord.CurrentLSN
 				if !previousLSN.IsLess(newerLSN) {
@@ -81,18 +94,23 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 				}
 
 				previousRecord := ce.ByLSN[previousLSN]
-				if previousRecord != nil {
+				isBeginRecord := previousRecord != nil &&
+					previousRecord.LogRecord != nil &&
+					(previousRecord.LogRecord.Lop_Begin != nil ||
+						previousRecord.LogRecord.Lop_Begin_CKPT != nil)
+				if previousRecord != nil && !isBeginRecord {
 					predecessorRecords = append(predecessorRecords, previousRecord)
 				}
 				_, inTransaction := transactionLSNs[previousLSN]
 				_, alreadyAdded := addedRecords[previousRecord]
-				if previousRecord != nil && (inTransaction || alreadyAdded) {
+				if isBeginRecord || (previousRecord != nil && (inTransaction || alreadyAdded)) {
 					for _, predecessorRecord := range predecessorRecords {
 						if _, alreadyIncluded := transactionLSNs[predecessorRecord.LSN]; alreadyIncluded {
 							continue
 						}
 						transactionRecords = append(transactionRecords, predecessorRecord)
 						transactionLSNs[predecessorRecord.LSN] = struct{}{}
+						linkMethodByRecord[predecessorRecord] = "PreviousRecord LSN"
 					}
 					break
 				}
@@ -104,18 +122,29 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 
 		transactionRecords.SortByLSN()
 
+		// Add the transaction records to the timeline in order, linking them together
 		tail := root
 		for _, correlatedRecord := range transactionRecords {
 			if correlatedRecord == nil || correlatedRecord == root.CorrelatedRecord {
 				continue
 			}
+			if _, alreadyAdded := addedRecords[correlatedRecord]; alreadyAdded {
+				continue
+			}
 			next := tm.newCorrelatedEvent(correlatedRecord, pagesByID, tablePages, rowsByID)
+			if linkMethod := linkMethodByRecord[correlatedRecord]; linkMethod != "" {
+				next.Description += fmt.Sprintf(" (linked by %s)", linkMethod)
+			}
+			next.Previous = tail
 			tail.Next = &next
 			tail = tail.Next
 			addedRecords[correlatedRecord] = struct{}{}
 		}
 	}
 
+	// Match unlinked generic records to the closest earlier root event by LSN.
+	genericRecordsByRoot := make(map[int]correlation.CorrelationRecords)
+	rootCursor := 0
 	for _, correlatedRecord := range recordsByLSN {
 		if correlatedRecord == nil || correlatedRecord.LogRecord == nil ||
 			correlatedRecord.LogRecord.Generic_LOP == nil {
@@ -125,31 +154,58 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 			continue
 		}
 
-		var closestEvent *Event
-		var closestLSN utils.LSN
-		for eventIdx := range tm.events {
-			for event := &tm.events[eventIdx]; event != nil; event = event.Next {
-				if event.CorrelatedRecord == nil ||
-					!event.CorrelatedRecord.LSN.IsLess(correlatedRecord.LSN) {
-					continue
-				}
-				if closestEvent == nil || closestLSN.IsLess(event.CorrelatedRecord.LSN) {
-					closestEvent = event
-					closestLSN = event.CorrelatedRecord.LSN
-				}
+		for rootCursor < len(rootEventIndices) {
+			rootRecord := tm.events[rootEventIndices[rootCursor]].CorrelatedRecord
+			if rootRecord == nil || correlatedRecord.LSN.IsLess(rootRecord.LSN) {
+				break
 			}
+			rootCursor++
 		}
-		if closestEvent == nil {
+		if rootCursor == 0 {
 			continue
 		}
 
-		genericEvent := tm.newCorrelatedEvent(correlatedRecord, pagesByID, tablePages, rowsByID)
-		genericEvent.Next = closestEvent.Next
-		closestEvent.Next = &genericEvent
+		rootIndex := rootEventIndices[rootCursor-1]
+		genericRecordsByRoot[rootIndex] = append(genericRecordsByRoot[rootIndex], correlatedRecord)
 		addedRecords[correlatedRecord] = struct{}{}
 	}
+
+	// Add the generic records to the timeline events, linking them together and sorting by LSN.
+	for rootIndex, genericRecords := range genericRecordsByRoot {
+		root := &tm.events[rootIndex]
+		linkedEvents := make([]Event, 0)
+		for event := root.Next; event != nil; event = event.Next {
+			linkedEvents = append(linkedEvents, *event)
+		}
+		for _, correlatedRecord := range genericRecords {
+			next := tm.newCorrelatedEvent(correlatedRecord, pagesByID, tablePages, rowsByID)
+			next.Description += " (linked by LSN)"
+			linkedEvents = append(linkedEvents, next)
+		}
+		slices.SortFunc(linkedEvents, func(a, b Event) int {
+			if a.CorrelatedRecord.LSN.IsLess(b.CorrelatedRecord.LSN) {
+				return -1
+			}
+			if b.CorrelatedRecord.LSN.IsLess(a.CorrelatedRecord.LSN) {
+				return 1
+			}
+			return 0
+		})
+
+		root.Next = nil
+		tail := root
+		for eventIdx := range linkedEvents {
+			next := &linkedEvents[eventIdx]
+			next.Next = nil
+			next.Previous = tail
+			tail.Next = next
+			tail = next
+		}
+	}
+
 	recordNotAddedToTimeline := 0
 
+	// Check for any correlated records that were not added to a timeline event
 	for _, correlatedRecord := range recordsByLSN {
 		if correlatedRecord == nil {
 			mslogger.Mslogger.Warning("Warning: nil correlated record was not added to a timeline event")
@@ -188,6 +244,13 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 	slices.SortFunc(tm.events, func(a, b Event) int {
 		return b.Timestamp.Compare(a.Timestamp) // b compared to a reverses the sort
 	})
+	for eventIdx := range tm.events {
+		root := &tm.events[eventIdx]
+		root.Previous = nil
+		if root.Next != nil {
+			root.Next.Previous = root
+		}
+	}
 }
 
 func (tm *Timeline) newCorrelatedEvent(correlatedRecord *correlation.CorrelatedRecord,
