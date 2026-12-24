@@ -527,28 +527,34 @@ func (PM ProcessManager) GetDatabaseNames() []string {
 	return databaseNames
 }
 
-func (PM ProcessManager) ShowInfo(selectedPages []uint32, filterlop string) {
+func (PM ProcessManager) ShowInfo(selectedPages []uint32, filterlop string) error {
 	for _, database := range PM.Databases {
 		PM.reporter.ShowPageInfo(database, selectedPages, filterlop)
 		PM.reporter.ShowLDFInfo(database, selectedPages, filterlop)
 	}
 	for _, timeline := range PM.Timelines {
-		PM.reporter.ShowTimelineInfo(timeline)
+		if err := PM.reporter.ShowTimelineInfo(timeline); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func (PM ProcessManager) NewBroadcastServer(ctx context.Context, source <-chan int) {
 
 }
 
-func (PM ProcessManager) Show(selectedPageIds []uint32, filter_lop string) {
+func (PM ProcessManager) Show(selectedPageIds []uint32, filter_lop string) error {
 
 	PM.ShowTableInfo()
 
-	PM.ShowInfo(selectedPageIds, filter_lop)
+	if err := PM.ShowInfo(selectedPageIds, filter_lop); err != nil {
+		return err
+	}
 
 	if PM.reporter.ShowComparisons {
 		PM.ShowComparisons()
 	}
 
+	return nil
 }
