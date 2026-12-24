@@ -129,6 +129,45 @@ func TestAddEventsUsesCheckpointAsTimestampedRoot(t *testing.T) {
 	}
 }
 
+func TestAddEventsDoesNotCreateDistinctEventsForDuplicateLSNs(t *testing.T) {
+	root := beginCorrelatedRecord("tx-duplicate-lsn", utils.LSN{P1: 1})
+	firstDuplicate := &correlation.CorrelatedRecord{
+		LSN:       utils.LSN{P1: 2},
+		TxID:      root.TxID,
+		Operation: "LOP_GENERIC_FIRST",
+	}
+	secondDuplicate := &correlation.CorrelatedRecord{
+		LSN:       firstDuplicate.LSN,
+		TxID:      root.TxID,
+		Operation: "LOP_GENERIC_SECOND",
+	}
+	timeline := Timeline{}
+
+	timeline.AddEvents(correlation.CorrelationEngine{
+		ByLSN: map[utils.LSN]*correlation.CorrelatedRecord{
+			root.LSN:            root,
+			firstDuplicate.LSN: secondDuplicate,
+		},
+		ByTxID: map[string][]*correlation.CorrelatedRecord{
+			root.TxID: {root, firstDuplicate, secondDuplicate},
+		},
+	}, map[uint32]*page.Page{}, map[uint32]struct {
+		ObjectId int32
+		Name     string
+	}{}, TableRows{}, nil)
+
+	if len(timeline.events) != 1 {
+		t.Fatalf("got %d root events, want 1", len(timeline.events))
+	}
+	firstEvent := timeline.events[0].Next
+	if firstEvent == nil || firstEvent.CorrelatedRecord != secondDuplicate {
+		t.Fatalf("linked event = %+v, want the canonical record at the duplicate LSN", firstEvent)
+	}
+	if firstEvent.Next != nil {
+		t.Fatalf("duplicate LSN created an extra linked event: %+v", firstEvent.Next)
+	}
+}
+
 func TestAddEventsLinksGenericToClosestEarlierEvent(t *testing.T) {
 	earlierRecord := beginCorrelatedRecord("tx-earlier", utils.LSN{P1: 1})
 	closestRecord := beginCorrelatedRecord("tx-closest", utils.LSN{P1: 4})
