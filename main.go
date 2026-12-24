@@ -206,7 +206,7 @@ func main() {
 
 	exportPath := flag.String("export", "", "export tables to selected path")
 	exportFormat := flag.String("format", "", "select format to export (csv|html|xlsx)")
-	exportTimeline := flag.Bool("exporttimeline", false, "export timeline graphs as HTML")
+	exportTimeline := flag.Bool("exporttimeline", false, "export timeline events as HTML")
 
 	exportIndex := flag.Bool("exportindex", false, "export table indexes")
 	exportSchema := flag.Bool("exportschema", false, "export table schema")
@@ -767,7 +767,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	pm.Show(showPageIDs, *filterlop)
+	if err := pm.Show(showPageIDs, *filterlop); err != nil {
+		log.Fatal(err)
+	}
 
 	fmt.Printf("Finished in %0.2f secs\n", time.Since(now).Seconds())
 }
