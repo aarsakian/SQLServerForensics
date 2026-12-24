@@ -1,25 +1,35 @@
 # Microsoft SQL Server Forensics tool.
  
-## Table of Contents ##
+## Table of Contents
 
-***[Description](#description)***  
-***[Technical Details](#technical-details)***  
-[Dependencies](#dependencies)  
-***[Licensing](#licensing)***  
-***[Usage Instructions](#usage-instructions)***  
-[Input Options](#input-options)   
-[Output Options](#output-options)  
-[Export Options](#export-options)  
-[Log Options](#log-options)  
-[Misc options](#misc-options)  
-***[Examples](#examples)***  
-[Table Operations](#table-operations)  
-[Timeline](#timeline)  
-[Page Internals Inspection](#page-internals-inspection)   
-[Transaction Log internals Inspection](#transaction-log-internals-inspection)    
-[Additional Category Examples](#additional-category-examples)  
-[Full Archive Backup (BAK)](#full-archive-backup-bak)  
-[Working With Evidence](#working-with-evidence)  
+- [Description](#description)
+- [Contact and Support](#contact-and-support)
+- [Technical Details](#technical-details)
+  - [Dependencies](#dependencies)
+- [Licensing](#licensing)
+- [Usage Instructions](#usage-instructions)
+  - [Quick Start](#quick-start)
+  - [Input Options](#input-options)
+  - [Processing Options](#processing-options)
+  - [Output Options](#output-options)
+    - [Database Information](#database-information)
+    - [Page Inspection](#page-inspection)
+    - [Table Filtering and Display](#table-filtering-and-display)
+  - [Volume and Verification Options](#volume-and-verification-options)
+  - [Export Options](#export-options)
+  - [Log Options](#log-options)
+  - [Misc Options](#misc-options)
+  - [Supported Data Sources](#supported-data-sources)
+  - [Notes](#notes)
+- [Examples](#examples)
+  - [Table Operations](#table-operations)
+  - [Timeline](#timeline)
+  - [Page Internals Inspection](#page-internals-inspection)
+  - [Transaction Log Internals Inspection](#transaction-log-internals-inspection)
+  - [Additional Category Examples](#additional-category-examples)
+  - [Full Archive Backup (BAK)](#full-archive-backup-bak)
+  - [Working With Evidence](#working-with-evidence)
+  - [Comparing a Database from an AVHDX Image](#comparing-a-database-from-an-avhdx-image)
 
 
 
@@ -30,6 +40,9 @@ This tool is designed for digital forensics examiners, incident responders, and 
 
 Professionals involved in financial-fraud investigations, or cases involving leaked company data will find this tool especially valuable. It enables them to examine the contents of an SQL Server database, uncover details not visible to regular users, recover deleted records through carving and correlate transaction-log-activity with table records. 
 
+
+## Contact and Support ##
+For questions regarding the tool, technical assistance, or help with SQL Server forensic investigation artifacts, you may contact the author at dfir@arsakian.com. Inquiries related to database internals, MDF/LDF analysis, transaction log interpretation, data recovery, and forensic examination of SQL Server databases are welcome.
 
 ## Technical Details ##
 
