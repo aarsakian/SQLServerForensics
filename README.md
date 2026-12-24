@@ -480,6 +480,12 @@ The timeline feature requires table processing and an LDF source. It combines:
 
 Root events are printed most recent first. Records linked under a root are ordered by LSN, and their descriptions indicate the correlation method. Linked records without timestamps are still shown, but have no individual timestamp.
 
+Export the timeline as an HTML event table with `Timestamp`, `Description`, and `LinkedBy` columns:
+
+> .\MSSQLParser.exe -db ..\Shared-mssql\data\AdventureWorks2022.mdf -ldb ..\Shared-mssql\data\AdventureWorks2022_log.ldf -processtables -export <export-directory> -exporttimeline
+
+The HTML file is written to `<export-directory>\<source>\<database>\timeline.html`.
+
 ###  Page Internals Inspection 
 
 Show page number and index names of table ***PersonPhone*** of database file ***AdventureWorks2022.mdf*** and log file ***AdventureWorks2022_log.ldf***
