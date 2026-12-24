@@ -19,6 +19,7 @@ type TableRows map[TableRowKey]*tables.Row
 type Event struct {
 	Timestamp        time.Time
 	Description      string
+	LinkedBy         string
 	CorrelatedRecord *correlation.CorrelatedRecord
 	Page             *page.Page
 	Row              *tables.Row
