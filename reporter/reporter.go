@@ -243,8 +243,9 @@ func (rp Reporter) ShowLDFInfo(database db.Database, pagesId []uint32,
 	}
 }
 
-func (rp Reporter) ShowTimelineInfo(timeline *timeline.Timeline) {
+func (rp Reporter) ShowTimelineInfo(timeline *timeline.Timeline) error {
 	if rp.ShowTimeline {
-		timeline.Show()
+		return timeline.Show()
 	}
+	return nil
 }
