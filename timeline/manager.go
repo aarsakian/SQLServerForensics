@@ -4,8 +4,11 @@ import (
 	"MSSQLParser/correlation"
 	mslogger "MSSQLParser/logger"
 	"MSSQLParser/page"
+	"MSSQLParser/reporter/tabular"
 	"MSSQLParser/utils"
 	"fmt"
+	"io"
+	"os"
 	"slices"
 	"time"
 )
@@ -133,7 +136,7 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 			}
 			next := tm.newCorrelatedEvent(correlatedRecord, pagesByID, tablePages, rowsByID)
 			if linkMethod := linkMethodByRecord[correlatedRecord]; linkMethod != "" {
-				next.Description += fmt.Sprintf(" (linked by %s)", linkMethod)
+				next.LinkedBy = fmt.Sprintf(" (linked by %s)", linkMethod)
 			}
 			next.Previous = tail
 			tail.Next = &next
@@ -179,7 +182,7 @@ func (tm *Timeline) AddEvents(ce correlation.CorrelationEngine,
 		}
 		for _, correlatedRecord := range genericRecords {
 			next := tm.newCorrelatedEvent(correlatedRecord, pagesByID, tablePages, rowsByID)
-			next.Description += " (linked by LSN)"
+			next.LinkedBy = " (linked by LSN)"
 			linkedEvents = append(linkedEvents, next)
 		}
 		slices.SortFunc(linkedEvents, func(a, b Event) int {
@@ -280,19 +283,47 @@ func (tm *Timeline) newCorrelatedEvent(correlatedRecord *correlation.CorrelatedR
 	return event
 }
 
-func (tm Timeline) Show() {
-	fmt.Printf("Timeline: %d events (most recent first)\n", len(tm.events))
-	fmt.Println("------------------------------------------------------------")
+func (tm Timeline) Show() error {
+	return tm.ShowTo(os.Stdout)
+}
 
-	for idx, event := range tm.events {
+// ShowTo writes the timeline as an aligned table to out.
+func (tm Timeline) ShowTo(out io.Writer) error {
+	if _, err := fmt.Fprintf(out, "Timeline: %d events (most recent first)\n", len(tm.events)); err != nil {
+		return fmt.Errorf("write timeline heading: %w", err)
+	}
+
+	writer := tabular.NewWriter(out)
+	if err := writer.WriteRow("TIME", "EVENT"); err != nil {
+		return fmt.Errorf("write timeline header: %w", err)
+	}
+
+	for _, event := range tm.events {
 		timestamp := "unknown time"
 		if !event.Timestamp.IsZero() {
-			timestamp = event.Timestamp.Format("2006-01-02 15:04:05")
+			timestamp = "[" + event.Timestamp.Format("2006-01-02 15:04:05") + "]"
 		}
-		fmt.Printf("[%s] %s\n", timestamp, event.label())
-		event.Show()
-		if idx < len(tm.events)-1 {
-			fmt.Println()
+		if err := writer.WriteRow(timestamp, event.label()); err != nil {
+			return fmt.Errorf("write timeline event: %w", err)
+		}
+
+		for child := event.Next; child != nil; child = child.Next {
+			connector := "|-->"
+			if child.Next == nil {
+				connector = "\\-->"
+			}
+			childTimestamp := ""
+			if !child.Timestamp.IsZero() {
+				childTimestamp = "[" + child.Timestamp.Format("2006-01-02 15:04:05") + "]"
+			}
+			if err := writer.WriteRow(childTimestamp, "  "+connector+" "+child.label()); err != nil {
+				return fmt.Errorf("write linked timeline event: %w", err)
+			}
 		}
 	}
+
+	if err := writer.Flush(); err != nil {
+		return fmt.Errorf("flush timeline output: %w", err)
+	}
+	return nil
 }
