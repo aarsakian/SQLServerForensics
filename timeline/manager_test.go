@@ -514,10 +514,17 @@ func TestShowFormatsNextEventsAsLinkedChain(t *testing.T) {
 		},
 	}}}
 
-	output := captureTimelineOutput(t, timeline.Show)
+	var rendered strings.Builder
+	if err := timeline.ShowTo(&rendered); err != nil {
+		t.Fatalf("show timeline: %v", err)
+	}
+	output := rendered.String()
 	for _, expected := range []string{
 		"Timeline: 1 events (most recent first)",
-		"[2026-12-01 12:30:00] LOP_BEGIN_XACT",
+		"TIME",
+		"EVENT",
+		"[2026-12-01 12:30:00]",
+		"LOP_BEGIN_XACT",
 		"|--> LOP_MODIFY on page 12, row 3",
 		"\\--> LOP_COMMIT_XACT",
 	} {
