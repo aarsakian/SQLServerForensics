@@ -38,10 +38,26 @@ h1 { font-size: 1.4rem; }
 .untimed { border-left: 3px solid #9ca3af; margin: 8px 0; padding: 4px 10px; }
 .untimed .event-bar { display: inline-block; height: auto; max-width: 100%; position: static; }
 .empty { color: #6b7280; padding: 16px 0; }
+.events-table { border-collapse: collapse; margin: 16px 0 24px; width: 100%; }
+.events-table th, .events-table td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; vertical-align: top; }
+.events-table th { background: #f3f4f6; }
+.events-table td:first-child { white-space: nowrap; }
 </style>
 </head>
 <body>
 <h1>Transaction timeline</h1>
+<h2>Events</h2>
+<table class="events-table">
+<thead><tr><th>Timestamp</th><th>Description</th><th>LinkedBy</th></tr></thead>
+<tbody>
+{{if .TableEvents}}
+{{range .TableEvents}}<tr><td>{{.Timestamp}}</td><td>{{.Description}}</td><td>{{.LinkedBy}}</td></tr>
+{{end}}
+{{else}}
+<tr><td colspan="3">No events to display.</td></tr>
+{{end}}
+</tbody>
+</table>
 <div class="timeline-sticky">
 <div class="timeline-toolbar">
 <ul class="legend">
@@ -84,7 +100,7 @@ h1 { font-size: 1.4rem; }
   </div>
 </div>
 {{else}}
-<p class="empty">No timestamped events to display.</p>
+<p class="empty">No timestamped events to plot.</p>
 {{end}}
 
 <script>

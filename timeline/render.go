@@ -13,8 +13,9 @@ import (
 var timelineTemplateFS embed.FS
 
 type timelineTemplateData struct {
-	Events []timelineTemplateEvent
-	Ticks  []timelineAxisTick
+	Events      []timelineTemplateEvent
+	TableEvents []timelineTableEvent
+	Ticks       []timelineAxisTick
 }
 
 type timelineTemplateEvent struct {
@@ -22,6 +23,12 @@ type timelineTemplateEvent struct {
 	ActionClass     string
 	Tooltip         string
 	PositionPercent float64
+}
+
+type timelineTableEvent struct {
+	Timestamp   string
+	Description string
+	LinkedBy    string
 }
 
 type timelineAxisTick struct {
@@ -35,8 +42,7 @@ type timelineEventInterval struct {
 	end   time.Time
 }
 
-// RenderHTML writes the timeline as an HTML graph with fixed-width event bars
-// positioned at each event timestamp.
+// RenderHTML writes the timeline as an HTML event table and graph.
 func (tm *Timeline) RenderHTML(w io.Writer) error {
 	if tm == nil {
 		return fmt.Errorf("render timeline: nil timeline")
@@ -55,17 +61,67 @@ func (tm *Timeline) RenderHTML(w io.Writer) error {
 
 func (tm *Timeline) templateData() timelineTemplateData {
 	data := timelineTemplateData{
-		Events: make([]timelineTemplateEvent, 0, len(tm.events)),
+		Events:      make([]timelineTemplateEvent, 0, len(tm.events)),
+		TableEvents: make([]timelineTableEvent, 0, len(tm.events)),
 	}
 	points := make([]timelineEventInterval, 0, len(tm.events))
 
+	for _, event := range tm.events {
+
+		timestamp := "unknown time"
+		if !event.Timestamp.IsZero() {
+			timestamp = event.Timestamp.Format("2006-01-02 15:04:05")
+		}
+		data.TableEvents = append(data.TableEvents, timelineTableEvent{
+			Timestamp:   timestamp,
+			Description: event.label(),
+			LinkedBy:    event.LinkedBy,
+		})
+		for child := event.Next; child != nil; child = child.Next {
+			childTimestamp := "|-->"
+			if child.Next == nil {
+				childTimestamp = "\\-->"
+			}
+			childTimestamp = ""
+			if !child.Timestamp.IsZero() {
+				childTimestamp = child.Timestamp.Format("2006-01-02 15:04:05")
+			}
+			data.TableEvents = append(data.TableEvents, timelineTableEvent{
+				Timestamp:   childTimestamp,
+				Description: child.label(),
+				LinkedBy:    child.LinkedBy,
+			})
+		}
+	}
+
+	for eventIdx := range tm.events {
+		for event := &tm.events[eventIdx]; event != nil; event = event.Next {
+			timestamp := "unknown time"
+			if !event.Timestamp.IsZero() {
+				timestamp = event.Timestamp.Format("2006-01-02 15:04:05")
+			}
+			data.TableEvents = append(data.TableEvents, timelineTableEvent{
+				Timestamp:   timestamp,
+				Description: event.label(),
+				LinkedBy:    event.LinkedBy,
+			})
+		}
+	}
+
 	var minTime, maxTime time.Time
-	var eventInterval timelineEventInterval
 
 	addEvent := func(event *Event) {
+		eventInterval := timelineEventInterval{
+			event: event,
+			start: event.Timestamp,
+			end:   event.Timestamp,
+		}
+		if event.Timestamp.IsZero() {
+			return
+		}
 		if event.CorrelatedRecord != nil && event.CorrelatedRecord.LogRecord != nil &&
 			(event.CorrelatedRecord.LogRecord.Lop_Begin != nil || event.CorrelatedRecord.LogRecord.Lop_Begin_CKPT != nil) {
-			eventInterval = timelineEventInterval{event: event, start: event.Timestamp}
+			eventInterval.start = event.Timestamp
 		}
 		for {
 			if event.CorrelatedRecord != nil && event.CorrelatedRecord.LogRecord != nil &&
@@ -131,7 +187,7 @@ func newTimelineTemplateEvent(event *Event) timelineTemplateEvent {
 	}
 	return timelineTemplateEvent{
 		Description: labels,
-		ActionClass: "", //timelineActionClass(labels),
+		ActionClass: timelineActionClass(strings.Join(labels, " ")),
 		Tooltip:     labels[0] + " — " + timestamp,
 	}
 }
